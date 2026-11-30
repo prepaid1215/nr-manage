@@ -54,7 +54,8 @@ export async function manualClosePage(root, me) {
   let targetsBy = {}; // 맨 위 박스 회원번호 → { major, minor } 마감 목표 (만 단위)
   let rootIds = []; // 계보도로 그릴 맨 위 박스들 (여러 개를 체크하면 아래로 차례로 그린다)
   let applyBy = {}; // 맨 위 박스 회원번호 → 추천으로 계산된 (박스, NV) 목록
-  let depth = 5;
+  let depth = 10;
+  let depthChosen = false;
   let unit = "nv"; // 박스 칸에 적는 단위: "nv" | "won"
   let zoom = 1; // 계보도 확대·축소 (저장하지 않는다)
   let collectedAt = "";
@@ -64,21 +65,23 @@ export async function manualClosePage(root, me) {
   const loadState = () => {
     sales = {};
     rootIds = [];
-    depth = 5;
+    depth = 10;
+    depthChosen = false;
     unit = "nv";
     targetsBy = {};
     try {
       const saved = JSON.parse(localStorage.getItem(storeKey()) || "null");
       if (saved?.sales) sales = { ...saved.sales };
       rootIds = (saved?.rootIds || (saved?.rootId ? [saved.rootId] : [])).map(String);
-      depth = Number(saved?.depth) || 5;
+      depth = saved?.depthChosen ? Number(saved.depth) || 10 : 10; // 예전 기본값 5가 저장돼 있어도 직접 고른 단계만 기억한다
+      depthChosen = Boolean(saved?.depthChosen);
       unit = saved?.unit === "won" ? "won" : "nv";
       targetsBy = saved?.targetsBy || {};
     } catch {}
   };
   const saveState = () => {
     try {
-      localStorage.setItem(storeKey(), JSON.stringify({ sales, rootIds, depth, targetsBy, unit }));
+      localStorage.setItem(storeKey(), JSON.stringify({ sales, rootIds, depth, depthChosen, targetsBy, unit }));
     } catch {}
   };
   const targetOf = (rid) => ({ major: 40, minor: 40, follow: true, ...(targetsBy[rid] || {}) });
@@ -468,7 +471,8 @@ export async function manualClosePage(root, me) {
       return;
     }
     if (event.target.id === "mcDepth") {
-      depth = Number(event.target.value) || 5;
+      depth = Number(event.target.value) || 10;
+      depthChosen = true;
       saveState();
       drawTrees();
     }

@@ -32,7 +32,7 @@ export async function closingLabPage(root, me, options = {}) {
   let persons = null;
   let collectedAt = "";
   let rids = []; // 계보도로 펼친 맨 위 박스들 (여러 개를 체크하면 아래로 차례로 나온다)
-  let depth = 5;
+  let depth = 10;
   let zoom = 1;
   let sales = {};
   let lit = new Set();
@@ -50,6 +50,9 @@ export async function closingLabPage(root, me, options = {}) {
   const previewOf = (id) => Object.values(previewBy).reduce((sum, map) => sum + (map.get(id) || 0), 0);
 
   const storeKey = () => `${sumMode ? "closing-lab-sum" : "closing-lab"}:${me.id}:${snapshotId}`;
+  // 제외·불 켠 코드·단계·목표처럼 사람이 정한 설정은 수집(스냅샷)이 새로 올라와도 유지한다.
+  // 그래서 스냅샷마다 따로 두는 값(넣은 매출 등)과 따로 저장한다.
+  const prefKey = () => `${sumMode ? "closing-lab-sum" : "closing-lab"}:pref:${me.id}`;
   const load = () => {
     sales = {};
     lit = new Set();
@@ -58,6 +61,7 @@ export async function closingLabPage(root, me, options = {}) {
     boxGoals = {};
     goalPlaced = {};
     appliedBy = {};
+    depth = 10;
     try {
       const saved = JSON.parse(localStorage.getItem(storeKey()) || "null");
       if (saved) {
@@ -69,10 +73,22 @@ export async function closingLabPage(root, me, options = {}) {
         appliedBy = { ...(saved.appliedBy || {}) };
         boxGoals = { ...(saved.boxGoals || {}) };
         goalPlaced = { ...(saved.goalPlaced || {}) };
-        depth = Number(saved.depth) || 5;
         target = { major: Number(saved.target?.major ?? 150), minor: Number(saved.target?.minor ?? 150), total: Number(saved.target?.total ?? 300) };
         personOnly = Boolean(saved.personOnly);
         clickMode = saved.clickMode === "lit" ? "lit" : "exclude";
+      }
+    } catch {}
+    try {
+      const pref = JSON.parse(localStorage.getItem(prefKey()) || "null");
+      if (pref) {
+        lit = new Set((pref.lit || []).map(String));
+        excl = new Set((pref.excl || []).map(String));
+        rids = (pref.rids || []).map(String);
+        targetsBy = { ...(pref.targetsBy || {}) };
+        depth = Number(pref.depth) || 10;
+        target = { major: Number(pref.target?.major ?? 150), minor: Number(pref.target?.minor ?? 150), total: Number(pref.target?.total ?? 300) };
+        personOnly = Boolean(pref.personOnly);
+        clickMode = pref.clickMode === "lit" ? "lit" : "exclude";
       }
     } catch {}
   };
@@ -81,6 +97,10 @@ export async function closingLabPage(root, me, options = {}) {
       localStorage.setItem(
         storeKey(),
         JSON.stringify({ sales, lit: [...lit], excl: [...excl], rids, targetsBy, boxGoals, goalPlaced, appliedBy, depth, target, personOnly, clickMode }),
+      );
+      localStorage.setItem(
+        prefKey(),
+        JSON.stringify({ lit: [...lit], excl: [...excl], rids, targetsBy, depth, target, personOnly, clickMode }),
       );
     } catch {}
   };
@@ -436,7 +456,7 @@ export async function closingLabPage(root, me, options = {}) {
       return;
     }
     if (event.target.id === "clDepth") {
-      depth = Number(event.target.value) || 5;
+      depth = Number(event.target.value) || 10;
       draw();
       save();
     } else if (event.target.id === "clPerson") {
