@@ -564,3 +564,4 @@ button:active{transform:translateY(1px)}button:disabled{cursor:not-allowed;opaci
 .rc-grid thead .rc-stick{z-index:6}
 .rc-grid thead tr:nth-child(2) th{top:var(--rc-head1,32px)}
 .seller-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media(max-width:600px){.seller-row{grid-template-columns:1fr}}
+.cl-card .cl-goal{display:block;margin-top:6px;font-size:11px;color:#6b6b66}.cl-card .cl-goal input{width:64px;margin-top:2px}

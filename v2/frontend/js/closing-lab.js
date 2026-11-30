@@ -40,6 +40,7 @@ export async function closingLabPage(root, me, options = {}) {
   let target = { major: 150, minor: 150, total: 300 };
   let personOnly = false;
   let clickMode = "exclude";
+  let boxGoals = {}; // 박스별 소실적 목표(만 단위). 넣으면 그 박스 매출(NV)을 목표에 맞게 자동 계산한다.
   let targetsBy = {}; // 맨 위 박스 → { major, minor, total } 목표(만 단위)
   let recBy = {}; // 맨 위 박스 → { html, apply } 추천 결과
   let previewBy = {}; // 맨 위 박스 → Map(코드 → 추천 원, 아직 넣지 않은 값)
@@ -53,6 +54,7 @@ export async function closingLabPage(root, me, options = {}) {
     lit = new Set();
     excl = new Set();
     targetsBy = {};
+    boxGoals = {};
     appliedBy = {};
     try {
       const saved = JSON.parse(localStorage.getItem(storeKey()) || "null");
@@ -63,6 +65,7 @@ export async function closingLabPage(root, me, options = {}) {
         rids = (saved.rids || (saved.rid ? [saved.rid] : [])).map(String);
         targetsBy = { ...(saved.targetsBy || {}) };
         appliedBy = { ...(saved.appliedBy || {}) };
+        boxGoals = { ...(saved.boxGoals || {}) };
         depth = Number(saved.depth) || 5;
         target = { major: Number(saved.target?.major ?? 150), minor: Number(saved.target?.minor ?? 150), total: Number(saved.target?.total ?? 300) };
         personOnly = Boolean(saved.personOnly);
@@ -74,7 +77,7 @@ export async function closingLabPage(root, me, options = {}) {
     try {
       localStorage.setItem(
         storeKey(),
-        JSON.stringify({ sales, lit: [...lit], excl: [...excl], rids, targetsBy, appliedBy, depth, target, personOnly, clickMode }),
+        JSON.stringify({ sales, lit: [...lit], excl: [...excl], rids, targetsBy, boxGoals, appliedBy, depth, target, personOnly, clickMode }),
       );
     } catch {}
   };
@@ -120,6 +123,14 @@ export async function closingLabPage(root, me, options = {}) {
     return { lines, own, sums, major: Math.max(...sums), minor: Math.min(...sums), minorLine: sums[0] < sums[1] ? 0 : 1 };
   };
 
+  // 이 박스의 소실적(작은 쪽)을 목표(만)까지 올리는 데 필요한 본인 매출 NV. 대실적보다 높게는 올릴 수 없다.
+  const goalSale = (id, man) => {
+    const rest = { ...sales };
+    delete rest[id];
+    const s = calc(id, rest);
+    const need = Math.max(0, Math.min(man * 10000, s.major) - s.minor);
+    return need > 0 ? Math.ceil(need / UNIT_NV) * UNIT_NV : 0;
+  };
   const cardHtml = (id, base) => {
     const row = rowOf(id);
     const now = calc(id, sales);
@@ -128,7 +139,7 @@ export async function closingLabPage(root, me, options = {}) {
     const cell = (a, b) => (a === b ? fmt(b) : `<span class="cl-old">${fmt(a)}</span> → <span class="cl-new">${fmt(b)}</span>`);
     const real = memberLineMetrics(row).real;
     const pv = previewOf(id);
-    return `<div class="box-node cl-card${lit.has(id) ? " lit" : ""}${excl.has(id) ? " ex" : ""}${changed ? " chg" : ""}" data-cl-card="${safe(id)}"><b>${safe(row.userName || "이름 없음")}</b><small>${safe(id)} · ${labelOf(id)}</small><small>${safe(row.rankName || "회원")}/${safe(row.rankMaxName || "회원")}</small><em>본인 ${fmt(row.ordPv)} NV</em><div class="cl-g2"><span>서브1</span><span>서브2</span><b>${cell(before.lines[0], now.lines[0])}</b><b>${cell(before.lines[1], now.lines[1])}</b></div><div style="margin-top:4px">실회선 <b>${real == null ? "미수집" : `${fmt(real)}회선`}</b></div>${pv ? `<span class="cl-pv">추천 +${fmt(pv)}원</span>` : ""}${excl.has(id) ? '<span class="cl-exl">제외됨 (누르면 되돌림)</span>' : ""}<input type="number" min="0" step="1" placeholder="매출(NV)" data-cl-sale="${safe(id)}" value="${safe(sales[id] || "")}"><small>${sales[id] ? `≈ ${fmt(Math.ceil(sales[id] / UNIT_NV) * 1000)}원` : ""}</small></div>`;
+    return `<div class="box-node cl-card${lit.has(id) ? " lit" : ""}${excl.has(id) ? " ex" : ""}${changed ? " chg" : ""}" data-cl-card="${safe(id)}"><b>${safe(row.userName || "이름 없음")}</b><small>${safe(id)} · ${labelOf(id)}</small><small>${safe(row.rankName || "회원")}/${safe(row.rankMaxName || "회원")}</small><em>본인 ${fmt(row.ordPv)} NV</em><div class="cl-g2"><span>서브1</span><span>서브2</span><b>${cell(before.lines[0], now.lines[0])}</b><b>${cell(before.lines[1], now.lines[1])}</b></div><div style="margin-top:4px">실회선 <b>${real == null ? "미수집" : `${fmt(real)}회선`}</b></div>${pv ? `<span class="cl-pv">추천 +${fmt(pv)}원</span>` : ""}${excl.has(id) ? '<span class="cl-exl">제외됨 (누르면 되돌림)</span>' : ""}<input type="number" min="0" step="1" placeholder="매출(NV)" data-cl-sale="${safe(id)}" value="${safe(sales[id] || "")}"><small>${sales[id] ? `≈ ${fmt(Math.ceil(sales[id] / UNIT_NV) * 1000)}원` : ""}</small><label class="cl-goal">소실적 목표 <input type="number" min="0" step="any" placeholder="만" data-cl-goal="${safe(id)}" value="${safe(boxGoals[id] || "")}"> 만</label></div>`;
   };
   const treeHtml = (rid) => {
     const base = {};
@@ -430,17 +441,28 @@ export async function closingLabPage(root, me, options = {}) {
       save();
       return;
     }
-    const input = event.target.closest("[data-cl-sale]");
+    const input = event.target.closest("[data-cl-sale],[data-cl-goal]");
     if (!input) return;
     notice = "";
-    const id = input.dataset.clSale;
-    const value = Math.max(0, Math.floor(Number(input.value || 0)));
-    if (value > 0) sales[id] = value;
-    else delete sales[id];
+    const isGoal = input.dataset.clGoal != null;
+    const id = isGoal ? input.dataset.clGoal : input.dataset.clSale;
+    if (isGoal) {
+      const man = Number(input.value || 0);
+      if (man > 0) boxGoals[id] = man;
+      else delete boxGoals[id];
+      const need = man > 0 ? goalSale(id, man) : 0;
+      if (need > 0) sales[id] = need;
+      else delete sales[id];
+    } else {
+      const value = Math.max(0, Math.floor(Number(input.value || 0)));
+      if (value > 0) sales[id] = value;
+      else delete sales[id];
+      delete boxGoals[id]; // 매출을 직접 고치면 목표 연동은 끈다
+    }
     clearRecs();
     draw();
     save();
-    const again = root.querySelector(`[data-cl-sale="${CSS.escape(id)}"]`);
+    const again = root.querySelector(`[data-cl-${isGoal ? "goal" : "sale"}="${CSS.escape(id)}"]`);
     if (again) {
       again.focus();
       again.setSelectionRange(again.value.length, again.value.length);
@@ -501,6 +523,7 @@ export async function closingLabPage(root, me, options = {}) {
     if (event.target.closest("#clReset,[data-cl-reset]")) {
       notice = "";
       sales = {};
+      boxGoals = {};
       appliedBy = {};
       clearRecs();
       draw();
