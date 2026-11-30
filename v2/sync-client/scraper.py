@@ -8,6 +8,7 @@ import sys
 import os
 import json
 import re
+import time
 from datetime import datetime
 from pathlib import Path
 from dotenv import load_dotenv
@@ -869,12 +870,13 @@ def scrape_member_nv(page, rstLst, pay_date=None):
             return 0
 
     members = []
+    missed = []
     for row in rstLst:
         user_id = row['userId']
         rank_name = row.get('rankName', '회원')
         rank_cd = RANK_NAME_TO_CD.get(rank_name, '25')
         try:
-            data = _post_json(page, "/myofficePlus/os/member/osPersonallySales.json", {
+            form = {
                 "payDate": pay_date,
                 "schRankCd": rank_cd,
                 "schUserId": user_id,
@@ -886,8 +888,17 @@ def scrape_member_nv(page, rstLst, pay_date=None):
                 "schUserName": row.get('userName', ''),
                 "schUserId2": my_user_id,
                 "schRankCd2": my_rank_cd,
-            })
-            sm = data.get('rstSalesMap') or {}
+            }
+            data, sm = {}, {}
+            for attempt in range(2):
+                data = _post_json(page, "/myofficePlus/os/member/osPersonallySales.json", form)
+                sm = data.get('rstSalesMap') if isinstance(data, dict) else None
+                if sm:
+                    break
+                time.sleep(1)
+            if not sm:
+                # 응답은 왔는데 매출 항목이 비어 있으면 0으로 채우지 않고 검색 방식으로 다시 읽는다.
+                raise ValueError("매출 응답이 비어 있습니다")
             line_metrics = extract_line_metrics(data)
             members.append({
                 'userId': user_id,
@@ -911,6 +922,7 @@ def scrape_member_nv(page, rstLst, pay_date=None):
             if view:
                 members.append(member_from_search_view(view, row))
                 continue
+            missed.append(user_id)
             members.append({
                 'userId': user_id, 'ordPv': 0, 'maxPv': 0, 'minPv': 0,
                 'rankNewName': rank_name,
@@ -921,6 +933,8 @@ def scrape_member_nv(page, rstLst, pay_date=None):
 
     nv_found = sum(1 for m in members if m['maxPv'] > 0 or m['ordPv'] > 0)
     print(f"  → {len(members)}명 수집 완료 (유효 NV: {nv_found}명)")
+    if missed:
+        print(f"  ⚠ 매출을 읽지 못해 0으로 둔 회원 {len(missed)}명: {', '.join(missed[:20])}")
     return members
 
 
