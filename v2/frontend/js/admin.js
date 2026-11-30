@@ -2,6 +2,7 @@ import { supabase } from "./supabase.js?v=20260829-34";
 import { friendlyError } from "./errors.js?v=20260830-1";
 import { branchBreakdown, buildPerformanceModel } from "./performance-calculator.js?v=20260831-61";
 import { boxTreeHtml } from "./box-tree.js?v=20261128-1";
+import { weekAt, nextDate, FINAL_RULE_START, kstDate } from "./records-logic.js?v=20261128-3";
 import { installAdminPasswordReset } from "./account-recovery.js?v=20261108-1";
 
 const safe = (value) =>
@@ -24,11 +25,102 @@ export async function isAppAdmin() {
 }
 
 export async function adminPage(root) {
-  root.innerHTML = `<section class="card"><div class="section-head"><div><h2>오류확인 사용현황</h2><p class="help">가입자별 접속·수집·마감 사용 현황입니다. 비밀번호와 입력 내용은 기록하지 않습니다.</p></div><button id="adminReload" class="secondary compact" type="button">새로고침</button></div><div id="adminSummary" class="admin-summary"></div><label>사용자 검색<input id="adminSearch" type="search" placeholder="이름, 앱 아이디, 회원번호"></label><div id="adminError" class="error"></div></section><section class="card"><h2>가입자 현황</h2><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>사용자</th><th>최근 활동</th><th>최근 화면</th><th>수집 (성공/실패)</th><th>마감 계획</th></tr></thead><tbody id="adminUsers"></tbody></table></div></section><section class="card"><div class="section-head"><div><h2>최근 수집 작업</h2><p class="help">수집 한 건마다 누가 요청했고 어느 PC가 처리했는지 보여줍니다. PC 소유자가 요청자와 다르면 함께 표시합니다.</p></div><label style="display:flex;align-items:center;gap:6px;white-space:nowrap"><input id="adminJobsFailedOnly" type="checkbox" style="width:auto"> 실패만</label></div><div id="adminJobsError" class="error"></div><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>요청 시각</th><th>요청자</th><th>처리 PC</th><th>결과</th></tr></thead><tbody id="adminJobs"></tbody></table></div></section><section class="card"><h2>최근 행동</h2><div id="adminEvents" class="admin-events"></div></section><dialog id="adminGenealogyDialog" class="member-dialog admin-genealogy-dialog"><div class="dialog-head"><h2 id="adminGenealogyTitle">사용자 계보도</h2><button class="secondary compact" id="adminGenealogyDownload" type="button" hidden>💾 JSON 다운로드</button><button id="adminGenealogyClose" type="button">×</button></div><div class="admin-genealogy-body"><p id="adminGenealogyMeta" class="help"></p><div id="adminPlanSummary" class="admin-plan-summary"></div><div id="adminGenealogyError" class="error"></div><div class="tree-focus-bar admin-tree-tools"><span>기준: <b id="adminTreeFocus">-</b></span><div><button class="secondary compact" id="adminTreeHome" type="button">맨 위로</button><button class="secondary compact" id="adminTreeUp" type="button">상위로</button><span class="tree-zoom-controls"><button class="secondary compact" id="adminZoomOut" type="button">−</button><button class="secondary compact" id="adminZoomReset" type="button">100%</button><button class="secondary compact" id="adminZoomIn" type="button">＋</button></span></div></div><p class="help">회원을 클릭하면 그 사람을 맨 위로 놓고 다시 그립니다. 빈 공간을 끌면 계보도가 이동합니다.</p><div id="adminGenealogyTree" class="box-tree pannable-tree"><div class="tree-stage" id="adminGenealogyStage"><p class="help">계보도를 불러오는 중...</p></div></div></div></dialog>`;
+  root.innerHTML = `<section class="card"><div class="section-head"><div><h2>오류확인 사용현황</h2><p class="help">가입자별 접속·수집·마감 사용 현황입니다. 비밀번호와 입력 내용은 기록하지 않습니다.</p></div><button id="adminReload" class="secondary compact" type="button">새로고침</button></div><div id="adminSummary" class="admin-summary"></div><label>사용자 검색<input id="adminSearch" type="search" placeholder="이름, 앱 아이디, 회원번호"></label><div id="adminError" class="error"></div></section><section class="card"><h2>가입자 현황</h2><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>사용자</th><th>최근 활동</th><th>최근 화면</th><th>수집 (성공/실패)</th><th>마감 계획</th></tr></thead><tbody id="adminUsers"></tbody></table></div></section><section class="card"><div class="section-head"><div><h2>최근 수집 작업</h2><p class="help">수집 한 건마다 누가 요청했고 어느 PC가 처리했는지 보여줍니다. PC 소유자가 요청자와 다르면 함께 표시합니다.</p></div><label style="display:flex;align-items:center;gap:6px;white-space:nowrap"><input id="adminJobsFailedOnly" type="checkbox" style="width:auto"> 실패만</label></div><div id="adminJobsError" class="error"></div><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>요청 시각</th><th>요청자</th><th>처리 PC</th><th>결과</th></tr></thead><tbody id="adminJobs"></tbody></table></div></section><section class="card"><h2>최근 행동</h2><div id="adminEvents" class="admin-events"></div></section><dialog id="adminGenealogyDialog" class="member-dialog admin-genealogy-dialog"><div class="dialog-head"><h2 id="adminGenealogyTitle">사용자 계보도</h2><button class="secondary compact" id="adminGenealogyDownload" type="button" hidden>💾 JSON 다운로드</button><button id="adminGenealogyClose" type="button">×</button></div><div class="admin-genealogy-body"><p id="adminGenealogyMeta" class="help"></p><div class="nrc-week-nav" id="adminWeekNav" hidden><button type="button" id="adminWeekPrev" aria-label="이전 주차">◀</button><b id="adminWeekTitle"></b><button type="button" id="adminWeekNext" aria-label="다음 주차">▶</button><span class="rc-badge" id="adminWeekBadge">최신</span><span class="nrc-week-phase" id="adminWeekPhase" hidden><button type="button" data-phase="before" class="active">마감 전</button><button type="button" data-phase="after">마감 후</button></span></div><div id="adminPlanSummary" class="admin-plan-summary"></div><div id="adminGenealogyError" class="error"></div><div class="tree-focus-bar admin-tree-tools"><span>기준: <b id="adminTreeFocus">-</b></span><div><button class="secondary compact" id="adminTreeHome" type="button">맨 위로</button><button class="secondary compact" id="adminTreeUp" type="button">상위로</button><span class="tree-zoom-controls"><button class="secondary compact" id="adminZoomOut" type="button">−</button><button class="secondary compact" id="adminZoomReset" type="button">100%</button><button class="secondary compact" id="adminZoomIn" type="button">＋</button></span></div></div><p class="help">회원을 클릭하면 그 사람을 맨 위로 놓고 다시 그립니다. 빈 공간을 끌면 계보도가 이동합니다.</p><div id="adminGenealogyTree" class="box-tree pannable-tree"><div class="tree-stage" id="adminGenealogyStage"><p class="help">계보도를 불러오는 중...</p></div></div></div></dialog>`;
   const $ = (id) => document.getElementById(id);
   const openPasswordReset = installAdminPasswordReset(root);
   let users = [], genealogyModel = null, genealogyHomeId = null,
     genealogyFocusId = null, genealogyZoom = 1, genealogyPayload = null, genealogyPayloadName = "";
+  // ---- 이전 주차 계보도: 최신 계보 구조에 그 주차 기록(마감 전 = 마감일 저녁, 마감 후 = 최종마감)의 값을 입힌다 ----
+  let genealogyBase = null; // { userId, payload, model, meta }
+  const adminWeek = { offset: 0, phase: "before", token: 0 },
+    adminMetricsCache = new Map(),
+    ADMIN_WEEK_BACK_LIMIT = -48, // 12개월
+    mdText = (value) => `${Number(value.slice(5, 7))}/${Number(value.slice(8, 10))}`,
+    weekSource = (week, phase) => {
+      // 규칙 시행(FINAL_RULE_START) 이후 마감일은 최종마감 기록, 그 전 마감일은 다음 날 일반 기록을 마감 후로 쓴다.
+      if (phase === "before") return { date: week.to, kind: "daily" };
+      return week.to >= FINAL_RULE_START ? { date: week.to, kind: "final" } : { date: nextDate(week.to), kind: "daily" };
+    },
+    pastPayload = (payload, records) => {
+      const byId = new Map(records.map((record) => [String(record.user_id), record]));
+      const overlay = (row) => {
+        const record = byId.get(String(row?.userId ?? "")),
+          base = { ...row, completedClosingNv: 0, closingDescendantDeltaNv: 0 };
+        if (!record) return { ...base, ordPv: 0, maxPv: 0, minPv: 0, lineMetricsFound: false };
+        const hasReal = record.real_lines != null,
+          hasTotal = record.consumer_total_lines != null;
+        return {
+          ...base,
+          ordPv: Number(record.ord_pv || 0),
+          maxPv: Number(record.max_pv || 0),
+          minPv: Number(record.min_pv || 0),
+          rankName: record.rank_name || row.rankName,
+          lineMetricsFound: hasReal || hasTotal,
+          lineMetricsVersion: 2,
+          lineMetricsAvailable: { realLines: hasReal, consumerTotalLines: hasTotal },
+          realLines: hasReal ? Number(record.real_lines) : null,
+          consumerTotalLines: hasTotal ? Number(record.consumer_total_lines) : null,
+        };
+      };
+      return { ...payload, rstLst: (payload.rstLst || []).map(overlay), members: (payload.members || []).map(overlay) };
+    },
+    renderAdminWeek = async () => {
+      if (!genealogyBase) return;
+      const week = weekAt(kstDate(new Date()), adminWeek.offset),
+        past = adminWeek.offset < 0,
+        token = ++adminWeek.token;
+      $("adminWeekNav").hidden = false;
+      $("adminWeekTitle").textContent = `${week.round}주차 ${mdText(week.from)} ~ ${mdText(week.to)}`;
+      $("adminWeekPrev").disabled = adminWeek.offset <= ADMIN_WEEK_BACK_LIMIT;
+      $("adminWeekNext").disabled = adminWeek.offset >= 0;
+      $("adminWeekBadge").textContent = past ? "완료" : "최신";
+      $("adminWeekBadge").classList.toggle("rc-badge-wait", !past);
+      $("adminWeekPhase").hidden = !past;
+      $("adminWeekPhase").querySelectorAll("[data-phase]").forEach((button) => button.classList.toggle("active", button.dataset.phase === adminWeek.phase));
+      $("adminGenealogyError").textContent = "";
+      if (!past) {
+        genealogyModel = genealogyBase.model;
+        $("adminGenealogyMeta").textContent = genealogyBase.meta;
+        renderAdminTree();
+        return;
+      }
+      const source = weekSource(week, adminWeek.phase),
+        label = `${week.round}주차 ${adminWeek.phase === "after" ? "마감 후" : "마감 전"}`,
+        caption = adminWeek.phase === "after" && source.kind === "final" ? `${mdText(nextDate(week.to))} 새벽 최종마감 기록` : adminWeek.phase === "after" ? `${mdText(source.date)} 기록` : `${mdText(week.to)} 저녁 기록`,
+        key = `${genealogyBase.userId}|${source.date}|${source.kind}`;
+      $("adminGenealogyMeta").textContent = `${label} 기록을 불러오는 중...`;
+      let records = adminMetricsCache.get(key);
+      if (!records) {
+        const { data, error } = await supabase.rpc("admin_user_metrics", { p_user_id: genealogyBase.userId, p_metric_date: source.date, p_record_kind: source.kind });
+        if (token !== adminWeek.token) return; // 읽는 사이 다른 주차로 옮겼으면 그대로 둔다
+        if (error) {
+          genealogyModel = null;
+          $("adminGenealogyMeta").textContent = `${label} 기록을 불러오지 못했습니다.`;
+          $("adminGenealogyStage").innerHTML = "";
+          $("adminGenealogyError").textContent = friendlyError(error, "이전 주차 기록을 불러오지 못했습니다. RUN_059를 먼저 실행해 주세요.");
+          return;
+        }
+        records = data || [];
+        adminMetricsCache.set(key, records);
+      }
+      if (token !== adminWeek.token) return;
+      if (!records.length) {
+        genealogyModel = null;
+        $("adminGenealogyMeta").textContent = `${label} · ${caption}`;
+        $("adminGenealogyStage").innerHTML = `<p class="help">${label} 기록이 없습니다.</p>`;
+        return;
+      }
+      try {
+        const model = buildPerformanceModel(pastPayload(genealogyBase.payload, records));
+        genealogyModel = model;
+        if (!model.byId.has(String(genealogyFocusId))) genealogyFocusId = genealogyHomeId;
+        const missing = model.rows.length - records.filter((record) => model.byId.has(String(record.user_id))).length;
+        $("adminGenealogyMeta").textContent = `${label} · ${caption} · 기록 ${records.length.toLocaleString()}명${missing > 0 ? ` · 기록 없는 회원 ${missing.toLocaleString()}명은 0으로 표시` : ""} · 계보 구조는 최신 기준`;
+        renderAdminTree();
+      } catch (parseError) {
+        $("adminGenealogyError").textContent = friendlyError(parseError, "이전 주차 계보를 만들지 못했습니다.");
+      }
+    };
   const centerAdminTree = () => {
     const canvas = $("adminGenealogyTree");
     requestAnimationFrame(() => {
@@ -146,6 +238,9 @@ export async function adminPage(root) {
     $("adminGenealogyStage").innerHTML = '<p class="help">계보도를 불러오는 중...</p>';
     $("adminGenealogyDownload").hidden = true;
     genealogyPayload = null;
+    genealogyBase = null;
+    adminWeek.token += 1;
+    $("adminWeekNav").hidden = true;
     $("adminGenealogyDialog").showModal();
     const [snapshotResult, plansResult] = await Promise.all([
       supabase.rpc("admin_user_latest_snapshot", { p_user_id: button.dataset.adminUser }),
@@ -181,12 +276,29 @@ export async function adminPage(root) {
       genealogyFocusId = rootId;
       genealogyZoom = 1;
       $("adminZoomReset").textContent = "100%";
-      renderAdminTree();
+      genealogyBase = { userId: button.dataset.adminUser, payload, model, meta: $("adminGenealogyMeta").textContent };
+      adminWeek.offset = 0;
+      adminWeek.phase = "before";
+      renderAdminWeek();
     } catch (parseError) {
       $("adminGenealogyError").textContent = friendlyError(parseError, "계보 데이터 형식을 읽지 못했습니다.");
       $("adminGenealogyStage").innerHTML = "";
     }
   };
+  $("adminWeekPrev").onclick = () => {
+    if (adminWeek.offset > ADMIN_WEEK_BACK_LIMIT) adminWeek.offset -= 1;
+    renderAdminWeek();
+  };
+  $("adminWeekNext").onclick = () => {
+    if (adminWeek.offset < 0) adminWeek.offset += 1;
+    renderAdminWeek();
+  };
+  $("adminWeekPhase").querySelectorAll("[data-phase]").forEach((button) => {
+    button.onclick = () => {
+      adminWeek.phase = button.dataset.phase;
+      renderAdminWeek();
+    };
+  });
   $("adminTreeHome").onclick = () => { genealogyFocusId = genealogyHomeId; renderAdminTree(); };
   $("adminTreeUp").onclick = () => {
     const parentId = genealogyModel?.byId.get(genealogyFocusId)?.ppId;

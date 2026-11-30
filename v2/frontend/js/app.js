@@ -27,7 +27,7 @@ import { localDate, monthRange } from "./date.js?v=20260829-25";
 import { weekAt, weekDashboard, monthDates, nextDate, kstDate } from "./records-logic.js?v=20261128-3";
 import { memberLineMetrics } from "./line-metrics.js?v=20261108-2";
 import { friendlyError } from "./errors.js?v=20260830-1";
-import { adminPage, isAppAdmin } from "./admin.js?v=20261128-3";
+import { adminPage, isAppAdmin } from "./admin.js?v=20261130-2";
 import {
   loadManualLinks,
   mergeManualLinks,
