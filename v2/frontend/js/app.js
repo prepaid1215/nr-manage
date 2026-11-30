@@ -1153,7 +1153,13 @@ function setupAdminToggle() {
     }
   };
   async function refreshAdminToggleLabel() {
-    const { data } = await supabase.rpc("is_app_admin").catch(() => ({ data: false }));
+    // supabase.rpc()는 .catch()가 없는 빌더라 await + try로 받는다(예전에는 "rpc(...).catch is not a function" 오류가 났다).
+    let data = false;
+    try {
+      ({ data } = await supabase.rpc("is_app_admin"));
+    } catch {
+      data = false;
+    }
     button.textContent = data ? "오류확인 모드 끄기" : "오류확인 모드 켜기";
   }
   button.onclick = async () => {
