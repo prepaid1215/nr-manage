@@ -40,6 +40,7 @@ export async function closingLabPage(root, me, options = {}) {
   let target = { major: 150, minor: 150, total: 300 };
   let personOnly = false;
   let clickMode = "exclude";
+  let goalPlaced = {}; // 박스 → 소실적 목표로 아래 라인에 넣은 매출(코드별 NV)
   let boxGoals = {}; // 박스별 소실적 목표(만 단위). 넣으면 그 박스 매출(NV)을 목표에 맞게 자동 계산한다.
   let targetsBy = {}; // 맨 위 박스 → { major, minor, total } 목표(만 단위)
   let recBy = {}; // 맨 위 박스 → { html, apply } 추천 결과
@@ -55,6 +56,7 @@ export async function closingLabPage(root, me, options = {}) {
     excl = new Set();
     targetsBy = {};
     boxGoals = {};
+    goalPlaced = {};
     appliedBy = {};
     try {
       const saved = JSON.parse(localStorage.getItem(storeKey()) || "null");
@@ -66,6 +68,7 @@ export async function closingLabPage(root, me, options = {}) {
         targetsBy = { ...(saved.targetsBy || {}) };
         appliedBy = { ...(saved.appliedBy || {}) };
         boxGoals = { ...(saved.boxGoals || {}) };
+        goalPlaced = { ...(saved.goalPlaced || {}) };
         depth = Number(saved.depth) || 5;
         target = { major: Number(saved.target?.major ?? 150), minor: Number(saved.target?.minor ?? 150), total: Number(saved.target?.total ?? 300) };
         personOnly = Boolean(saved.personOnly);
@@ -77,7 +80,7 @@ export async function closingLabPage(root, me, options = {}) {
     try {
       localStorage.setItem(
         storeKey(),
-        JSON.stringify({ sales, lit: [...lit], excl: [...excl], rids, targetsBy, boxGoals, appliedBy, depth, target, personOnly, clickMode }),
+        JSON.stringify({ sales, lit: [...lit], excl: [...excl], rids, targetsBy, boxGoals, goalPlaced, appliedBy, depth, target, personOnly, clickMode }),
       );
     } catch {}
   };
@@ -123,13 +126,32 @@ export async function closingLabPage(root, me, options = {}) {
     return { lines, own, sums, major: Math.max(...sums), minor: Math.min(...sums), minorLine: sums[0] < sums[1] ? 0 : 1 };
   };
 
-  // 이 박스의 소실적(작은 쪽)을 목표(만)까지 올리는 데 필요한 본인 매출 NV. 대실적보다 높게는 올릴 수 없다.
-  const goalSale = (id, man) => {
-    const rest = { ...sales };
-    delete rest[id];
-    const s = calc(id, rest);
-    const need = Math.max(0, Math.min(man * 10000, s.major) - s.minor);
-    return need > 0 ? Math.ceil(need / UNIT_NV) * UNIT_NV : 0;
+  // 이 박스의 소실적(작은 쪽 서브 라인)을 목표(만)까지 올리도록, 그 라인 아래 코드들에 매출을 나눠 넣는다(본인 매출 칸이 아님).
+  // 이전에 목표로 넣은 몫은 먼저 빼고 다시 계산한다. 반환: 안내 문구(없으면 "").
+  const applyGoal = (id, man) => {
+    (goalPlaced[id] || []).forEach(({ id: c, nv }) => {
+      const after = Math.max(0, Number(sales[c] || 0) - nv);
+      if (after > 0) sales[c] = after;
+      else delete sales[c];
+    });
+    delete goalPlaced[id];
+    if (!(man > 0)) return "";
+    const k = kids(id),
+      state = calc(id, sales),
+      line = state.minorLine;
+    if (!k[line]) return "소실적 쪽에 서브 박스가 없어 목표를 넣을 수 없습니다.";
+    const deficit = Math.max(0, man * 10000 - state.sums[line]);
+    if (deficit <= 0) return "이미 목표를 채웠습니다.";
+    const plan = planSelectiveSplit(model, persons, { lineRootId: k[line], deficitNv: deficit, salesNv: sales, takeable, personOnly });
+    if (!plan) return "소실적 라인 아래에 매출을 넣을 수 있는 코드(제외하지 않은 코드)가 없습니다.";
+    const placed = [];
+    plan.placed.forEach((units, code) => {
+      const nv = units * UNIT_NV;
+      sales[code] = Number(sales[code] || 0) + nv;
+      placed.push({ id: code, nv });
+    });
+    goalPlaced[id] = placed;
+    return `${nameOf(id)} 소실적 목표 ${man}만: 아래 라인에 ${fmt(placed.reduce((sum, item) => sum + item.nv, 0))} NV(약 ${fmt(plan.totalWon)}원)를 나눠 넣었습니다.`;
   };
   const cardHtml = (id, base) => {
     const row = rowOf(id);
@@ -450,14 +472,13 @@ export async function closingLabPage(root, me, options = {}) {
       const man = Number(input.value || 0);
       if (man > 0) boxGoals[id] = man;
       else delete boxGoals[id];
-      const need = man > 0 ? goalSale(id, man) : 0;
-      if (need > 0) sales[id] = need;
-      else delete sales[id];
+      notice = applyGoal(id, man);
     } else {
       const value = Math.max(0, Math.floor(Number(input.value || 0)));
       if (value > 0) sales[id] = value;
       else delete sales[id];
       delete boxGoals[id]; // 매출을 직접 고치면 목표 연동은 끈다
+      delete goalPlaced[id];
     }
     clearRecs();
     draw();
@@ -524,6 +545,7 @@ export async function closingLabPage(root, me, options = {}) {
       notice = "";
       sales = {};
       boxGoals = {};
+      goalPlaced = {};
       appliedBy = {};
       clearRecs();
       draw();
