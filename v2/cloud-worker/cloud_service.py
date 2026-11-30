@@ -18,6 +18,7 @@ import requests
 from cryptography.fernet import Fernet, InvalidToken
 from flask import Flask, jsonify, request
 from account_recovery import SupabaseRecoveryStore, create_recovery_blueprint
+from lookup_jobs import create_lookup_blueprint
 
 import scraper as scraper_module
 from scraper import run_combined
@@ -701,5 +702,16 @@ def start_worker():
         threading.Thread(target=worker_loop, daemon=True).start()
         _worker_started = True
 
+
+# 기록 탭 "NRC에서 찾기"를 서버 대기열 작업으로 처리한다(RUN_060). 위쪽 함수들이 모두 정의된 뒤에 등록한다.
+app.register_blueprint(create_lookup_blueprint({
+    "user_from_request": user_from_request,
+    "auth_status": _auth_status,
+    "admin_request": admin_request,
+    "owned_device": owned_device,
+    "load_credentials": load_credentials,
+    "is_online": _is_online,
+    "wake": lambda: _wake_event.set(),
+}))
 
 start_worker()

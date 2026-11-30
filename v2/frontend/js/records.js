@@ -609,9 +609,16 @@ export async function recordsPage(root, me, tools = {}) {
       lookingUp = true;
       $("rcNrcFind").disabled = true;
       $("rcError").textContent = "";
-      $("rcLookupStatus").textContent = `NRC에서 "${name}"을(를) 찾는 중입니다. 로그인부터 하므로 30초~1분 걸립니다...`;
+      $("rcLookupStatus").textContent = "찾기 요청을 보내는 중입니다...";
+      const progressText = {
+        queued: "수집 PC가 요청을 받는 중입니다...",
+        running: `수집 PC가 NRC에서 "${name}"을(를) 찾는 중입니다. 로그인부터 하므로 30초~1분 걸립니다...`,
+        local: `이 PC의 NRC Sync로 NRC에서 "${name}"을(를) 찾는 중입니다. 로그인부터 하므로 30초~1분 걸립니다...`,
+      };
       try {
-        const result = await tools.lookupMember(name, state.account);
+        const result = await tools.lookupMember(name, state.account, (phase) => {
+          if (progressText[phase]) $("rcLookupStatus").textContent = progressText[phase];
+        });
         lookups.unshift({ name: result.name || name, payDate: result.payDate, total: result.total || 0, members: result.members || [], sourceAccountId: result.sourceAccountId || state.account, at: Date.now() });
         renderLookups();
         $("rcAddPerson").value = "";

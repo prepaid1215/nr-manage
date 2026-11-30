@@ -20,7 +20,7 @@ import { performancePage } from "./performance.js?v=20261128-1";
 import { manualClosePage } from "./manual-close.js?v=20261128-1";
 import { customTreePage } from "./custom-tree.js?v=20261128-1";
 import { closingLabPage } from "./closing-lab.js?v=20261130-2";
-import { recordsPage } from "./records.js?v=20261128-4";
+import { recordsPage } from "./records.js?v=20261130-1";
 import { scheduleTimeNote, missingRecordSchedules, scheduleKind } from "./schedule-hint.js?v=20261125-20";
 import { teamPage } from "./team.js?v=20261101-10";
 import { localDate, monthRange } from "./date.js?v=20260829-25";
@@ -28,6 +28,7 @@ import { weekAt, weekDashboard, monthDates, nextDate, kstDate } from "./records-
 import { memberLineMetrics } from "./line-metrics.js?v=20261108-2";
 import { friendlyError } from "./errors.js?v=20260830-1";
 import { adminPage, isAppAdmin } from "./admin.js?v=20261130-2";
+import { runQueuedLookup } from "./lookup-queue.js?v=20261130-1";
 import {
   loadManualLinks,
   mergeManualLinks,
@@ -1353,10 +1354,20 @@ async function localApi(path, options = {}) {
   }
   return data;
 }
+// 이름으로 내 산하 회원을 NRC에서 찾는다. 먼저 서버 대기열에 작업을 만들어 승인된 수집 PC가 대신 찾게 한다(요청한 사람 PC에
+// NRC Sync가 없어도 된다). 처리할 수 있는 최신 수집기 PC가 없으면(NO_LOOKUP_PC) 아래 lookupMemberLocal로 되돌아간다.
+async function lookupMemberOnPc(name, sourceAccountId = "", onProgress = () => {}) {
+  return runQueuedLookup({
+    request: () => cloudApi("/lookup/request", { method: "POST", body: JSON.stringify({ name, sourceAccountId }) }),
+    status: (id) => cloudApi(`/lookup/status?id=${encodeURIComponent(id)}`),
+    fallback: () => lookupMemberLocal(name, sourceAccountId),
+    onProgress,
+  });
+}
 // 이 PC의 NRC Sync가 이름으로 내 산하 회원을 NRC에서 찾는다(10단계 밖 포함). 앱 로그인 토큰으로 호출자를 확인하고,
 // NRC 계정은 매출 수집과 같이 서버에 승인된 계정을 PC가 서버에서 직접 받아 쓴다(비밀번호는 이 화면을 거치지 않는다).
 // 주의: POST에 targetAddressSpace를 붙이면 Chrome이 요청을 보내지 않고 Failed to fetch가 되므로 붙이지 않는다.
-async function lookupMemberOnPc(name, sourceAccountId = "") {
+async function lookupMemberLocal(name, sourceAccountId = "") {
   const {
     data: { session },
   } = await supabase.auth.getSession();
@@ -1394,8 +1405,12 @@ async function cloudApi(path, options = {}) {
     throw Error("클라우드 수집기를 깨우는 중입니다. 잠시 후 다시 눌러 주세요.");
   }
   const data = await response.json().catch(() => ({}));
-  if (!response.ok || !data.ok)
-    throw Error(data.message || "클라우드 수집기 요청에 실패했습니다.");
+  if (!response.ok || !data.ok) {
+    const apiError = new Error(data.message || "클라우드 수집기 요청에 실패했습니다.");
+    apiError.code = data.code;
+    apiError.status = response.status;
+    throw apiError;
+  }
   return data;
 }
 async function loadCloudCredential() {

@@ -25,6 +25,7 @@
 | RUN_056_EDUCATION_CONTENT | 교육 내용 편집(`nrc_education_content`)·사진 저장소 `education` | **적용됨** (11/28 확인: 표·`service_role` 권한·버킷·사진 정책 있음) |
 | RUN_057_ADMIN_SYNC_JOBS | 관리자 수집 작업 조회(`admin_recent_sync_jobs`) | **적용됨** (11/28 확인: 함수 있음) |
 | RUN_059_ADMIN_USER_METRICS | 관리자 이전 주차 계보도용 `admin_user_metrics(가입자, 날짜, 종류)` | **적용된 것으로 보임** (관리자 계보도 주차 막대가 오류 없이 "기록이 없습니다"를 보여 줌, 사용자 확인은 아직 못 받음) |
+| **RUN_060_MEMBER_LOOKUP_JOBS** | "NRC에서 찾기" 대기열 표 `nrc_lookup_jobs`(`service_role`만 읽고 씀) | **미적용** — 아래 3.13의 배포 순서 1번 |
 | **RUN_058_CUSTOMER_VISIT_BRANCH** | `customers.visit_branch` 열 추가 | **적용됨** (확인 쿼리 결과 `visit_branch | text` 확인) |
 
 - 전체 SQL 재실행·DB 초기화는 하지 않는다. 위 파일은 여러 번 실행해도 안전하게 작성돼 있다.
@@ -113,6 +114,15 @@
 - **부하 시험 11/30 14:40:** 등록된 사람 전체에 예약을 걸어 돌렸다. 오류확인 목록에는 일부(겸주·허지태·김채한)가 보이지 않았고 원인(대기 중인지 만들어지지 않았는지)은 확인하지 못했다. 시험 예약은 `delete from public.nrc_sync_schedules where label = '부하테스트 14:40'`로 지울 수 있다(지웠는지는 확인하지 못했다).
 - **과거 주차 소급 수집:** NRC의 정산기준일(`payDate`)로 지난 주차 값을 가져오는 방법을 설명만 했고 사용자가 "나중에"라고 해서 만들지 않았다. 과거 일자로 조회해도 과거 값이 오는지는 확인 전이다("작은 버전부터": 내 서브1·서브2, 최근 몇 주차).
 
+### 3.13 "NRC에서 찾기"를 서버 대기열 작업으로 (11/30, 코드 완료·**미배포**, 브랜치 `wip/nrc-lookup-queue`)
+- **왜:** 기록 탭의 "NRC에서 찾기"는 브라우저가 요청자 본인 PC의 `127.0.0.1:5050`(NRC Sync)에 직접 물어서, Sync가 없거나 Chrome이 로컬 접근을 막으면 "연결할 수 없습니다"가 떴다(겸주 사장님 사례). 일반 수집처럼 서버 대기열에 작업을 만들고 승인된 PC가 대신 찾게 했다.
+- **서버(`cloud-worker/lookup_jobs.py`, `cloud_service.py`에 블루프린트로 등록):** `POST /lookup/request`(요청자; 승인 계정·최신 수집기 PC 확인, 없으면 409 `NO_LOOKUP_PC`), `GET /lookup/status?id=`(요청자 본인 것만; QUEUED 120초·RUNNING 240초 넘으면 ERROR), `POST /worker/lookup/claim`(PC; 조건부 갱신으로 한 곳만 집음, 요청자 본인 PC가 켜져 있으면 처음 15초는 다른 PC가 건너뜀), `POST /worker/lookup/complete`(집어간 PC의 RUNNING 작업만 반영). 처리 가능한 수집기는 `collectorVersion`이 `20261130` 이상이다. **`Dockerfile`은 파일을 하나씩 복사하므로 새 모듈은 `COPY` 줄을 추가해야 한다(이번에 `lookup_jobs.py`를 추가함).**
+- **수집기(`queue_worker.py`):** `worker_loop`가 매출 작업을 집기 전에 6초 간격으로 `claim_lookup_job()`을 부르고, 있으면 `process_lookup_job()`이 `run_member_lookup`으로 찾아 `result`(로컬 호출과 같은 모양 + `sourceAccountId`) 또는 `error`를 올린다. 찾기 확인 오류는 삼켜서(재등록 필요 신호만 전달) 서버가 새 경로를 아직 모르는 배포 순서에서도 매출 수집이 멈추지 않는다. 계정 정보는 로그·결과에 넣지 않는다. 버전 `APP_RELEASE=2026113001`, `COLLECTOR_VERSION=20261130-lookup-1`.
+- **화면(`app.js`, `records.js`, 새 `lookup-queue.js`):** `lookupMemberOnPc`가 서버에 요청하고 2초 간격(최대 3분)으로 확인하며, "요청을 받는 중 → 찾는 중" 문구를 보여 준다. `NO_LOOKUP_PC`이면 기존 로컬 직접 호출(`lookupMemberLocal`)로 되돌아가므로 새 수집기가 배포되기 전에도 동작한다. `cloudApi`가 오류의 `code`·`status`를 전달한다.
+- **테스트:** `cloud-worker/tests/test_lookup_jobs.py`(14), `sync-client/tests/test_lookup_worker.py`(11), `frontend/tests/lookup-queue.test.mjs`. 전체 cloud-worker 58·sync-client 100·프런트 전부 통과(11/30). 본인 PC 우선 규칙을 일부러 깨 보면 해당 테스트가 실패하는 것도 확인했다. **실제 NRC·실제 DB·실제 수집기로는 아직 돌려 보지 못했다.**
+- **배포 순서(아직 안 함):** ① Supabase SQL Editor에서 `RUN_060_MEMBER_LOOKUP_JOBS.sql` 실행 ② 이 브랜치를 `main`에 합쳐 푸시(Render와 GitHub Pages가 배포) ③ 새 EXE 빌드·Defender 검사·해시 검증 후 게시(CLAUDE.md의 EXE 절차) ④ 승인 PC들이 업데이트되면 서버 방식이 동작한다. ③ 전에는 화면이 로컬 직접 호출로 되돌아가므로 겸주 사장님 건은 ③이 끝나야 해결된다.
+- **알아 둘 점(설계상):** 찾기 작업을 집은 PC에는 요청자의 승인된 NRC 계정 정보가 전달된다. 요청자 본인 PC가 꺼져 있거나 15초가 지나면 다른 사용자의 승인 PC가 집을 수 있다. 기존 수집 배정과 같은 구조이며, 같은 계정 PC로만 제한하려면 `/worker/lookup/claim`에 요청자 조건을 넣어야 한다.
+
 ## 4. 다른 작업으로 11/27~28에 올라온 것 (이번 세션이 한 일이 아님)
 `git log 61b6523..HEAD`에 있는 원격 커밋이다. 이번 세션은 합치기 전에 파일 겹침만 확인했고 동작은 확인하지 않았다.
 - 수집 PC 세션 안정화(토큰 갱신 재시도·재등록 안내·업데이트 실패 사유 기록), 수집기 `20261127-session-1` 게시, 보안 검사 기록
@@ -138,6 +148,7 @@
 7. 지난 주차 대시보드에서 "-"로 나오는 항목(인증직급, 실인증회선, KT/LG, 조직 현황)을 보려면 일일 기록에 그 값을 함께 저장하도록 수집·저장 쪽을 바꿔야 한다(결정 필요).
 8. 11/30 추가분의 배포 화면 확인: 추천제외 탭 "소실적 목표"(아래 라인에 나눠 들어가는지), 오류확인 > 계보도 이전 주차(RUN_059).
 9. 이전 주차 소급 수집(3.12): 사용자가 "나중에"로 미뤘다.
+11. **"NRC에서 찾기" 서버 대기열 배포**(3.13): RUN_060 실행 → 브랜치 합치기 → 새 EXE 게시 순서로 진행한다. 배포 후 겸주 사장님 계정으로 실제 찾기가 되는지 확인한다.
 10. 일부 가입자의 오래된 수집 실패(예: 한 계정의 실패 9건)는 최근 100건 표 밖이라 원인을 확인하지 못했다.
 
 ## 6. 이번에 배운 것 (같은 실수 방지)

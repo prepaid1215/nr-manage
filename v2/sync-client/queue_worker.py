@@ -16,7 +16,7 @@ from pathlib import Path
 
 import keyring
 import scraper as scraper_module
-from scraper import run_combined
+from scraper import run_combined, run_member_lookup
 from work_guard import ACTIVITY
 from sync_version import COLLECTOR_VERSION
 
@@ -330,6 +330,68 @@ def claim_job():
     return result.get("job")
 
 
+LOOKUP_POLL_SECONDS = 6  # 찾기 작업 확인 간격. 요청자 본인 PC 우선 15초 안에 충분히 한 번은 확인한다.
+_lookup_state = {"checkedAt": 0.0}
+
+
+def claim_lookup_job():
+    """기록 탭 'NRC에서 찾기' 대기열에서 작업 하나를 집는다. 없거나 실패하면 None.
+
+    서버가 아직 이 경로를 모르는 배포 순서(서버보다 먼저 수집기가 업데이트됨)에서도 매출 수집이 멈추지 않도록
+    재등록 필요 신호 외의 오류는 삼킨다.
+    """
+    device = _load_device()
+    if not device or device.get("revoked"):
+        return None
+    if time.time() - _lookup_state["checkedAt"] < LOOKUP_POLL_SECONDS:
+        return None
+    _lookup_state["checkedAt"] = time.time()
+    try:
+        result = _coordinator("/worker/lookup/claim", {"deviceId": device["id"],
+                              "collectorVersion": COLLECTOR_VERSION}) or {}
+    except ReregisterNeeded:
+        raise
+    except Exception as exc:
+        log_throttled("lookup-claim", f"회원 찾기 작업 확인 오류: {exc}")
+        return None
+    return result.get("job")
+
+
+def process_lookup_job(job):
+    """집은 찾기 작업을 NRC에서 실행하고 결과(또는 오류)를 서버에 올린다. 계정 정보는 기록하지 않는다."""
+    device = _load_device() or {}
+    job_id = job.get("id")
+    log_event(f"회원 찾기 작업 배정받음: 작업 {str(job_id)[:8]}")
+    result, error = None, None
+    try:
+        credentials = job.get("credentials") or {}
+        found = run_member_lookup(
+            str(job.get("name") or ""), str(credentials["loginId"]), str(credentials["password"]),
+            str(job.get("payDate") or "") or None,
+        )
+        result = {"sourceAccountId": job.get("sourceAccountId") or credentials.get("loginId"), **found}
+    except ValueError as exc:
+        error = str(exc)[:300]
+    except Exception as exc:
+        error = f"NRC에서 회원을 찾지 못했습니다: {exc}"[:300]
+    body = {"deviceId": device.get("id"), "jobId": job_id}
+    body.update({"error": error} if error else {"result": result})
+    for attempt in range(3):
+        try:
+            _coordinator("/worker/lookup/complete", body)
+            break
+        except ReregisterNeeded:
+            raise
+        except Exception as exc:
+            if attempt == 2:
+                log_event(f"회원 찾기 결과 업로드 실패: {str(exc)[:200]}")
+            else:
+                time.sleep(RETRY_DELAY)
+    else:
+        return
+    log_event(f"회원 찾기 {'실패' if error else '완료'}: 작업 {str(job_id)[:8]}")
+
+
 def enqueue_due_schedules():
     device = _load_device()
     if device:
@@ -436,6 +498,11 @@ def worker_loop():
                 last_heartbeat = time.time()
             # Claiming a lease and finishing its upload are one update-protected unit.
             with ACTIVITY.activity():
+                lookup = claim_lookup_job()
+                if lookup:
+                    # 회원 찾기는 수집 사이에 끼워 처리한다. 끝나면 바로 다음 반복으로 넘어간다.
+                    process_lookup_job(lookup)
+                    continue
                 job = claim_job()
                 if job:
                     log_event(f"작업 배정받음: 작업 {str(job.get('id'))[:8]} · 계정 {job.get('sourceAccountId')}")
