@@ -113,14 +113,21 @@ export async function manualClosePage(root, me) {
         latest.push(meta);
       });
       const parts = [{ collectedAt: data.collected_at, model }];
-      for (const meta of latest) {
-        if (meta.id === snapshotId || String(meta.source_account_id || "") === String(data.source_account_id || "")) continue;
-        const { data: other } = await supabase
+      const otherIds = latest
+        .filter(
+          (meta) =>
+            meta.id !== snapshotId &&
+            String(meta.source_account_id || "") !==
+              String(data.source_account_id || ""),
+        )
+        .map((meta) => meta.id);
+      const { data: otherSnapshots } = otherIds.length
+        ? await supabase
           .from("nrc_sync_snapshots")
           .select("payload,collected_at")
-          .eq("id", meta.id)
-          .maybeSingle();
-        if (!other) continue;
+          .in("id", otherIds)
+        : { data: [] };
+      for (const other of otherSnapshots || []) {
         const otherPayload = typeof other.payload === "string" ? JSON.parse(other.payload) : other.payload;
         parts.push({ collectedAt: other.collected_at, model: buildPerformanceModel(otherPayload) });
       }

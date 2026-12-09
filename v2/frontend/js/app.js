@@ -16,8 +16,8 @@ import {
 } from "./checklist.js?v=20260906-31";
 import { educationPage, educationGo, eduSubHtml } from "./education.js?v=20261128-3";
 import { closingPage, commissionPage } from "./finance.js?v=20261128-6";
-import { performancePage } from "./performance.js?v=20261128-1";
-import { manualClosePage } from "./manual-close.js?v=20261130-3";
+import { performancePage } from "./performance.js?v=20261210-1";
+import { manualClosePage } from "./manual-close.js?v=20261210-1";
 import { customTreePage } from "./custom-tree.js?v=20261128-1";
 import { closingLabPage } from "./closing-lab.js?v=20261130-3";
 import { recordsPage } from "./records.js?v=20261130-2";
