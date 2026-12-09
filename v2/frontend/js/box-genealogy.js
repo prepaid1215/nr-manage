@@ -82,7 +82,7 @@ export async function boxGenealogyPage(root) {
 
   let focused = roots[0] || rows[0] || null;
   let depth = 3;
-  let zoom = 1;
+  let zoom = window.matchMedia("(max-width: 700px)").matches ? 0.84 : 1;
   let selectedId = focused ? String(focused.userId) : "";
 
   $("boxCollected").textContent =
@@ -165,8 +165,11 @@ export async function boxGenealogyPage(root) {
     $("boxZoomReset").textContent = `${Math.round(zoom * 100)}%`;
     centerView();
   };
-  $("boxZoomOut").onclick = () => setZoom(zoom - 0.1);
-  $("boxZoomIn").onclick = () => setZoom(zoom + 0.1);
+  $("boxZoomOut").onclick = () => setZoom(zoom - 0.1);  
+  setZoom(zoom);
+  
+    
+$("boxZoomIn").onclick = () => setZoom(zoom + 0.1);
   $("boxZoomReset").onclick = () => setZoom(1);
   $("boxDepth").onchange = () => {
     depth = Number($("boxDepth").value);
