@@ -1,5 +1,5 @@
-import { mountRechargeTools, rechargeSmsUrl } from "./recharge-tools.js?v=20261211-12";
-import { plan396SmsUrl } from "./sms.js?v=20261211-13";
+import { mountRechargeTools, rechargeSmsUrl } from "./recharge-tools.js?v=20261211-14";
+import { defaultPlan396Message, plan396SmsUrl } from "./sms.js?v=20261211-14";
 import{supabase}from'./supabase.js?v=20260829-34';
 import{showsVisitBranch,visitBranchPatch,isMissingBranchColumn,memoWithBranch,visitLabel,loadCenterNames}from'./customer-visit.js?v=20261128-5';
 const CLOUD_SYNC=window.nrcTestConfig?.cloudUrl??'https://nrc-sync-cloud-sg.onrender.com';
@@ -298,10 +298,57 @@ export async function customersPage(root,me,options){
   $('favSellerSave').onclick=async()=>{const no=$('cMember').value.trim(),name=$('cSeller').value.trim();if(!no||!name)return alert('회원번호와 매출자를 입력 후 버튼을 눌러주세요.');const{error}=await addFavSeller(me.id,no,name);if(error)return alert(/duplicate|unique/i.test(error.message)?'이미 등록된 회원번호입니다.':friendlyError(error));renderFavSellers()};
   renderFavSellers();
   $('cMethod').closest('label').hidden=true;$('cMethod').closest('label').insertAdjacentHTML('afterend',`<div class="full choice-block"><span>개통방법</span><div class="choice-row" data-choice="cMethod"><button data-value="플랫폼" type="button">플랫폼</button><button data-value="앤스마트" type="button">앤스마트</button><button data-value="지점방문" type="button">지점방문</button></div></div><label class="full" id="visitBranchField" hidden>방문 지점<input id="cVisitBranch" list="visitBranchList" placeholder="센터명을 고르거나 입력하세요" maxlength="60" autocomplete="off"><datalist id="visitBranchList"></datalist></label>`);$('cSource').closest('label').hidden=true;$('cSource').closest('label').insertAdjacentHTML('afterend',`<div class="full choice-block"><span>루트(유입경로)</span><div class="choice-grid" data-choice="cSource">${['메인블로그','슬룸','유튜브','당근','인스타','스레드','광고','오픈채팅','워드프레스','티스토리','네이버플레이스','카페','기타'].map(v=>`<button data-value="${v}" type="button">${v}</button>`).join('')}</div></div>`);$('cMemo').closest('label').insertAdjacentHTML('afterend',`<label class="full">등록 담당자<input id="cAuthor" value="${esc(me.name||'담당자')}" readonly></label>`);
+  $('customerSummary').insertAdjacentHTML('beforebegin', `<details class="transfer-history plan-message-settings" id="plan396MessageSettings" hidden>
+    <summary>396 안내 문자 편집</summary>
+    <form id="plan396MessageForm">
+      <label for="plan396Message">문자 내용</label>
+      <textarea id="plan396Message" rows="8" required></textarea>
+      <div class="plan-message-actions">
+        <button class="primary compact" type="submit">문구 저장</button>
+        <button class="secondary compact" id="plan396MessageReset" type="button">기본 문구 불러오기</button>
+      </div>
+      <p class="help" id="plan396MessageStatus" role="status">저장한 문구는 이 기기의 현재 계정에 적용됩니다.</p>
+    </form>
+  </details>`);
+  const planMessageKey = `nrc-plan396-message:${me.id}`;
+  const planMessageField = $('plan396Message');
+  const planMessageStatus = $('plan396MessageStatus');
+  let savedPlanMessage = defaultPlan396Message;
+  try {
+    savedPlanMessage = localStorage.getItem(planMessageKey)?.trim() || defaultPlan396Message;
+  } catch {}
+  planMessageField.value = savedPlanMessage;
+
+  $('plan396MessageForm').onsubmit = (event) => {
+    event.preventDefault();
+    const message = planMessageField.value.trim();
+    if (!message) {
+      planMessageStatus.textContent = '문자 내용을 입력해 주세요.';
+      planMessageField.focus();
+      return;
+    }
+    try {
+      localStorage.setItem(planMessageKey, message);
+    } catch {
+      planMessageStatus.textContent = '이 기기에 문구를 저장하지 못했습니다.';
+      return;
+    }
+    savedPlanMessage = message;
+    planMessageStatus.textContent = '문구를 저장했습니다.';
+    render();
+  };
+  planMessageField.oninput = () => {
+    planMessageStatus.textContent = '문구를 사용하려면 저장해 주세요.';
+  };
+  $('plan396MessageReset').onclick = () => {
+    planMessageField.value = defaultPlan396Message;
+    planMessageField.oninput();
+  };
+
   const rechargeDays = [3, 2, 1];
   const renderCustomer = ({ row: r, due }, showPlanOffer) => {
     const smsPhone = r.phone?.trim();
-    const planOfferUrl = showPlanOffer ? plan396SmsUrl(smsPhone) : "";
+    const planOfferUrl = showPlanOffer ? plan396SmsUrl(smsPhone, savedPlanMessage) : "";
     const planOffer = planOfferUrl
       ? `<a class="customer-plan-sms" href="${esc(planOfferUrl)}">396 안내 문자</a>`
       : '<button class="customer-plan-sms" type="button" disabled>396 안내 문자 <small>개통번호 확인 필요</small></button>';
@@ -313,6 +360,7 @@ export async function customersPage(root,me,options){
     const q = $('customerSearch').value.trim().toLowerCase();
     const network = $('customerNetwork').value;
     const monthlyPriceLimit = Number($('customerMonthlyPrice').value);
+    $('plan396MessageSettings').hidden = !monthlyPriceLimit;
     const matches = rows
       .filter(r => viewOwner ? r.owner_id === viewOwner.id : scope === 'mine' ? r.owner_id === me.id : r.owner_id !== me.id)
       .filter(r => (!network || r.network === network) && (!q ||
