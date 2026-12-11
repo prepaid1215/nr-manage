@@ -42,7 +42,7 @@ def create_recharge_push_blueprint(admin_request):
         from pywebpush import WebPushException, webpush
         from py_vapid import Vapid
 
-        key = Vapid.from_raw(os.environ["RECHARGE_VAPID_PRIVATE_KEY"])
+        key = Vapid.from_raw(os.environ["RECHARGE_VAPID_PRIVATE_KEY"].encode("ascii"))
         subject = os.environ["RECHARGE_VAPID_SUBJECT"]
         sent = failures = 0
         for device in admin_request("rpc/claim_recharge_push_devices", "POST", {}):
