@@ -28,7 +28,11 @@ for all to authenticated using ((select auth.uid()) = owner_id)
 with check ((select auth.uid()) = owner_id);
 
 drop function if exists public.claim_recharge_push_devices();
-create function public.claim_recharge_push_devices()
+drop function if exists public.claim_recharge_push_devices(uuid, text);
+create function public.claim_recharge_push_devices(
+  target_owner uuid default null,
+  target_endpoint text default null
+)
 returns table(endpoint text, p256dh text, auth_secret text, send_on date, due_count bigint, due_days jsonb)
 language sql security invoker set search_path = ''
 as $$
@@ -37,7 +41,9 @@ as $$
   ), pending as (
     select d.endpoint, local_date.today
     from public.recharge_push_devices d cross join local_date
-    where d.last_sent_on is distinct from local_date.today
+    where (target_owner is null or d.owner_id = target_owner)
+      and (target_endpoint is null or d.endpoint = target_endpoint)
+      and d.last_sent_on is distinct from local_date.today
       and (d.lease_until is null or d.lease_until <= now())
       and exists (
         select from public.customers c cross join unnest(d.lead_days) as lead(day)
@@ -75,7 +81,7 @@ as $$
   group by endpoint, p256dh, auth_secret, today;
 $$;
 
-revoke all on function public.claim_recharge_push_devices() from public, anon, authenticated;
-grant execute on function public.claim_recharge_push_devices() to service_role;
+revoke all on function public.claim_recharge_push_devices(uuid, text) from public, anon, authenticated;
+grant execute on function public.claim_recharge_push_devices(uuid, text) to service_role;
 
 commit;

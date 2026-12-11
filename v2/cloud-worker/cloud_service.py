@@ -149,7 +149,7 @@ def admin_request(path, method="GET", body=None, prefer=None):
     return response.json() if response.text else None
 
 
-app.register_blueprint(create_recharge_push_blueprint(admin_request))
+app.register_blueprint(create_recharge_push_blueprint(admin_request, user_from_request))
 
 
 def user_rest_request(path):

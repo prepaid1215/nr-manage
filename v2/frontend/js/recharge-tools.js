@@ -48,6 +48,7 @@ export function mountRechargeTools(anchor, userId, cycleDays) {
         <label><input type="checkbox" value="1" data-lead> D-1</label>
       </fieldset>
       <button type="button" data-enable>이 기기 푸시 켜기 · 설정 저장</button>
+      <button type="button" data-test>이 기기에 테스트 푸시 보내기</button>
       <button type="button" data-disable>이 기기 푸시 끄기</button>
       <p class="help" aria-live="polite" data-push-status></p>
     </div>
@@ -57,6 +58,7 @@ export function mountRechargeTools(anchor, userId, cycleDays) {
   const status = tools.querySelector("[data-push-status]");
   const enable = tools.querySelector("[data-enable]");
   const disable = tools.querySelector("[data-disable]");
+  const test = tools.querySelector("[data-test]");
   const leadControls = [...tools.querySelectorAll("[data-lead]")];
   const leadKey = 'nrc-recharge-lead-days:' + userId;
   try {
@@ -85,7 +87,7 @@ export function mountRechargeTools(anchor, userId, cycleDays) {
     tools.dispatchEvent(new Event("accountchange"));
   };
   if (!supported) {
-    enable.disabled = disable.disabled = true;
+    enable.disabled = disable.disabled = test.disabled = true;
     status.textContent = "푸시를 지원하는 브라우저에서 열어 주세요. 아이폰은 홈 화면에 추가한 앱에서 설정할 수 있습니다.";
     return;
   }
@@ -97,11 +99,11 @@ export function mountRechargeTools(anchor, userId, cycleDays) {
     if (error) throw error;
   }
   enable.onclick = async () => {
-    enable.disabled = disable.disabled = true;
+    enable.disabled = disable.disabled = test.disabled = true;
     const leadDays = selectedDays();
     if (!leadDays.length) {
       status.textContent = "푸시 받을 날짜를 하나 이상 선택해 주세요.";
-      enable.disabled = disable.disabled = false;
+      enable.disabled = disable.disabled = test.disabled = false;
       return;
     }
     let created;
@@ -122,13 +124,37 @@ export function mountRechargeTools(anchor, userId, cycleDays) {
     } catch (error) {
       await created?.unsubscribe().catch(() => {});
       status.textContent = error instanceof Error ? error.message : "푸시 등록에 실패했습니다. 잠시 후 다시 시도해 주세요.";
-    } finally { enable.disabled = disable.disabled = false; }
+    } finally { enable.disabled = disable.disabled = test.disabled = false; }
+  };
+  test.onclick = async () => {
+    enable.disabled = disable.disabled = test.disabled = true;
+    try {
+      const registration = await navigator.serviceWorker.getRegistration("./");
+      const subscription = await registration?.pushManager?.getSubscription();
+      if (!subscription) throw Error("이 기기의 푸시를 먼저 켜 주세요.");
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) throw Error("앱에 다시 로그인해 주세요.");
+      const response = await fetch(cloudUrl + "/recharge-push/test-device", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.access_token },
+        body: JSON.stringify({ endpoint: subscription.endpoint }),
+      });
+      const result = await response.json();
+      if (!response.ok || result.failures) throw Error(result.error || "푸시를 보내지 못했습니다. 잠시 후 다시 시도해 주세요.");
+      status.textContent = result.sent
+        ? "이 기기로 푸시를 보냈습니다."
+        : "오늘 이미 발송했거나 선택한 날짜에 충전 예정인 고객이 없습니다.";
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      enable.disabled = disable.disabled = test.disabled = false;
+    }
   };
   disable.onclick = async () => {
-    enable.disabled = disable.disabled = true;
+    enable.disabled = disable.disabled = test.disabled = true;
     try { await disableRechargePush(); status.textContent = "이 기기의 푸시를 껐습니다."; }
     catch { status.textContent = "알림 등록 정리에 실패했습니다. 잠시 후 다시 시도해 주세요."; }
-    finally { enable.disabled = disable.disabled = false; }
+    finally { enable.disabled = disable.disabled = test.disabled = false; }
   };
   tools.addEventListener("cyclechange", async () => {
     try {

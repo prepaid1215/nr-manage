@@ -23,7 +23,7 @@ def allowed_endpoint(endpoint):
     )
 
 
-def create_recharge_push_blueprint(admin_request):
+def create_recharge_push_blueprint(admin_request, user_from_request=None):
     blueprint = Blueprint("recharge_push", __name__)
 
     @blueprint.get("/recharge-push/key")
@@ -39,13 +39,30 @@ def create_recharge_push_blueprint(admin_request):
         if not secret or not hmac.compare_digest(request.headers.get("Authorization", "").encode(), f"Bearer {secret}".encode()):
             return "", 401
 
+        return dispatch({})
+
+    @blueprint.post("/recharge-push/test-device")
+    def test_device():
+        if not user_from_request or not os.getenv("RECHARGE_VAPID_PRIVATE_KEY") or not os.getenv("RECHARGE_VAPID_SUBJECT"):
+            return jsonify(error="푸시 발송 설정이 필요합니다."), 503
+        try:
+            user = user_from_request()
+        except PermissionError:
+            return jsonify(error="앱에 다시 로그인해 주세요."), 401
+        payload = request.get_json(silent=True) or {}
+        endpoint = payload.get("endpoint") if isinstance(payload, dict) else None
+        if not isinstance(endpoint, str) or len(endpoint) > 4096 or not allowed_endpoint(endpoint):
+            return jsonify(error="이 기기의 푸시를 먼저 켜 주세요."), 400
+        return dispatch({"target_owner": user["id"], "target_endpoint": endpoint})
+
+    def dispatch(filters):
         from pywebpush import WebPushException, webpush
         from py_vapid import Vapid
 
         key = Vapid.from_raw(os.environ["RECHARGE_VAPID_PRIVATE_KEY"].encode("ascii"))
         subject = os.environ["RECHARGE_VAPID_SUBJECT"]
         sent = failures = 0
-        for device in admin_request("rpc/claim_recharge_push_devices", "POST", {}):
+        for device in admin_request("rpc/claim_recharge_push_devices", "POST", filters):
             endpoint = device["endpoint"]
             query = "recharge_push_devices?" + urlencode({"endpoint": "eq." + endpoint})
             if not allowed_endpoint(endpoint):
