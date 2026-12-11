@@ -1,4 +1,5 @@
-import { mountRechargeTools, rechargeSmsUrl } from "./recharge-tools.js?v=20261211-9";
+import { mountRechargeTools, rechargeSmsUrl } from "./recharge-tools.js?v=20261211-12";
+import { plan396SmsUrl } from "./sms.js?v=20261211-12";
 import{supabase}from'./supabase.js?v=20260829-34';
 import{showsVisitBranch,visitBranchPatch,isMissingBranchColumn,memoWithBranch,visitLabel,loadCenterNames}from'./customer-visit.js?v=20261128-5';
 const CLOUD_SYNC=window.nrcTestConfig?.cloudUrl??'https://nrc-sync-cloud-sg.onrender.com';
@@ -298,10 +299,11 @@ export async function customersPage(root,me,options){
   renderFavSellers();
   $('cMethod').closest('label').hidden=true;$('cMethod').closest('label').insertAdjacentHTML('afterend',`<div class="full choice-block"><span>개통방법</span><div class="choice-row" data-choice="cMethod"><button data-value="플랫폼" type="button">플랫폼</button><button data-value="앤스마트" type="button">앤스마트</button><button data-value="지점방문" type="button">지점방문</button></div></div><label class="full" id="visitBranchField" hidden>방문 지점<input id="cVisitBranch" list="visitBranchList" placeholder="센터명을 고르거나 입력하세요" maxlength="60" autocomplete="off"><datalist id="visitBranchList"></datalist></label>`);$('cSource').closest('label').hidden=true;$('cSource').closest('label').insertAdjacentHTML('afterend',`<div class="full choice-block"><span>루트(유입경로)</span><div class="choice-grid" data-choice="cSource">${['메인블로그','슬룸','유튜브','당근','인스타','스레드','광고','오픈채팅','워드프레스','티스토리','네이버플레이스','카페','기타'].map(v=>`<button data-value="${v}" type="button">${v}</button>`).join('')}</div></div>`);$('cMemo').closest('label').insertAdjacentHTML('afterend',`<label class="full">등록 담당자<input id="cAuthor" value="${esc(me.name||'담당자')}" readonly></label>`);
   const rechargeDays = [3, 2, 1];
-  const renderCustomer = ({ row: r, due }) => {
+  const renderCustomer = ({ row: r, due }, showPlanOffer) => {
     const smsPhone = r.phone?.trim();
+    const planOfferUrl = showPlanOffer ? plan396SmsUrl(smsPhone) : "";
     const smsUrl = due?.alert && smsPhone ? rechargeSmsUrl(r.owner_id === me.id ? me.id : null, smsPhone, due.date) : "";
-    return`<article class="customer-item"><button class="customer-main" data-edit="${esc(r.id)}"><b>${esc(r.name)} ${due?`<i class="due-pill ${due.alert?'alert':''}">${due.label}</i>`:''}</b><small>개통 ${esc(phone(r.phone)||'-')} · 연락 ${esc(phone(r.contact_phone)||'-')} · ${esc(r.network||'통신사 미지정')} ${esc(r.plan||'')}${r.payment_method?` · <i class="payment-pill ${r.payment_method==='카드'?'card':'cash'}">${esc(r.payment_method)}</i>`:''}</small><small>${due?`충전예정 ${due.date}`:'개통일 미입력'} · ${r.owner_id===me.id?'내 고객':'공유 고객'}${visitLabel(r)?` · ${esc(visitLabel(r))}`:''}</small>${r.memo?`<span>${esc(r.memo)}</span>`:''}</button>${smsUrl?`<a class="customer-sms" href="${esc(smsUrl)}"><span>충전 요청 문자<br><small>${esc(phone(smsPhone))}</small></span></a>`:''}${r.owner_id===me.id?`<button class="customer-delete" data-delete="${esc(r.id)}">삭제</button>`:''}</article>`;
+    return`<article class="customer-item"><button class="customer-main" data-edit="${esc(r.id)}"><b>${esc(r.name)} ${due?`<i class="due-pill ${due.alert?'alert':''}">${due.label}</i>`:''}</b><small>개통 ${esc(phone(r.phone)||'-')} · 연락 ${esc(phone(r.contact_phone)||'-')} · ${esc(r.network||'통신사 미지정')} ${esc(r.plan||'')}${r.payment_method?` · <i class="payment-pill ${r.payment_method==='카드'?'card':'cash'}">${esc(r.payment_method)}</i>`:''}</small><small>${due?`충전예정 ${due.date}`:'개통일 미입력'} · ${r.owner_id===me.id?'내 고객':'공유 고객'}${visitLabel(r)?` · ${esc(visitLabel(r))}`:''}</small>${r.memo?`<span>${esc(r.memo)}</span>`:''}</button>${smsUrl?`<a class="customer-sms" href="${esc(smsUrl)}"><span>충전 요청 문자<br><small>${esc(phone(smsPhone))}</small></span></a>`:''}${planOfferUrl?`<a class="customer-sms customer-plan-sms" href="${esc(planOfferUrl)}">396 안내 문자</a>`:''}${r.owner_id===me.id?`<button class="customer-delete" data-delete="${esc(r.id)}">삭제</button>`:''}</article>`;
   };
 
   const render = () => {
@@ -330,12 +332,13 @@ export async function customersPage(root,me,options){
     $('dueOnly').classList.toggle('active', alertView === 'due');
     $('dueOnly').setAttribute('aria-pressed', alertView === 'due');
 
+    const renderMatch = (match) => renderCustomer(match, monthlyPriceLimit > 0);
     $('customerList').innerHTML = grouped
       ? rechargeDays.map(day => {
           const group = recharge.filter(({ due }) => due.diff === day);
-          return `<h3 class="customer-recharge-day">D-${day} · ${group.length}명</h3>${group.map(renderCustomer).join('')}`;
+          return `<h3 class="customer-recharge-day">D-${day} · ${group.length}명</h3>${group.map(renderMatch).join('')}`;
         }).join('')
-      : shown.length ? shown.map(renderCustomer).join('') : '<p class="help">표시할 고객이 없습니다.</p>';
+      : shown.length ? shown.map(renderMatch).join('') : '<p class="help">표시할 고객이 없습니다.</p>';
 
     root.querySelectorAll('[data-edit]').forEach(button => button.onclick = () => open(rows.find(r => r.id === button.dataset.edit)));
     root.querySelectorAll('[data-delete]').forEach(button => button.onclick = () => remove(button.dataset.delete));

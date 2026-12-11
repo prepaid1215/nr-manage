@@ -1,4 +1,5 @@
 import { supabase } from "./supabase.js?v=20260829-34";
+import { smsUrl } from "./sms.js?v=20261211-12";
 
 const cloudUrl = window.nrcTestConfig ? "" : "https://nrc-sync-cloud-sg.onrender.com";
 const accountKey = userId => `nrc-recharge-account:${userId}`;
@@ -40,8 +41,7 @@ export function rechargeSmsUrl(userId, phone, date, agent = navigator.userAgent)
   ];
   if (bank && number && holder) lines.push("", `입금 계좌 ${bank} ${number}`, `예금주 ${holder}`);
   lines.push("", "이미 충전하셨다면 이 문자는 확인만 부탁드립니다. 감사합니다.");
-  const isiOS = /iPhone|iPad|iPod/.test(agent) || (/Macintosh/.test(agent) && navigator.maxTouchPoints > 1);
-  return `sms:${encodeURIComponent(phone)}${isiOS ? "&" : "?"}body=${encodeURIComponent(lines.join("\n"))}`;
+  return smsUrl(phone, lines.join("\n"), agent);
 }
 
 export async function disableRechargePush() {
