@@ -3,6 +3,18 @@ import { supabase } from "./supabase.js?v=20260829-34";
 const cloudUrl = window.nrcTestConfig ? "" : "https://nrc-sync-cloud-sg.onrender.com";
 const accountKey = userId => `nrc-recharge-account:${userId}`;
 
+async function readyRechargeWorker() {
+  const scriptUrl = new URL("./sw.js?v=20261211-6", location.href).href;
+  const registration = await navigator.serviceWorker.register(scriptUrl, { updateViaCache: "none" });
+  const deadline = Date.now() + 12000;
+  while (Date.now() < deadline) {
+    const active = registration.active;
+    if (active?.scriptURL === scriptUrl && active.state === "activated") return registration;
+    await new Promise(resolve => setTimeout(resolve, 200));
+  }
+  throw Error("알림 코드를 업데이트하고 있습니다. 잠시 후 다시 눌러 주세요.");
+}
+
 function accountFor(userId) {
   try { return JSON.parse(localStorage.getItem(accountKey(userId))) || {}; }
   catch { return {}; }
@@ -112,8 +124,7 @@ export function mountRechargeTools(anchor, userId, cycleDays) {
       const result = await fetch(`${cloudUrl}/recharge-push/key`, { signal: AbortSignal.timeout(30000) });
       if (!result.ok) throw Error("푸시 발송 서버가 아직 준비되지 않았습니다.");
       const { publicKey } = await result.json();
-      const registration = await navigator.serviceWorker.register("./sw.js");
-      await navigator.serviceWorker.ready;
+      const registration = await readyRechargeWorker();
       let subscription = await registration.pushManager.getSubscription();
       if (!subscription) {
         created = subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: publicKey });
@@ -129,8 +140,9 @@ export function mountRechargeTools(anchor, userId, cycleDays) {
   test.onclick = async () => {
     enable.disabled = disable.disabled = test.disabled = true;
     try {
-      const registration = await navigator.serviceWorker.getRegistration("./");
-      const subscription = await registration?.pushManager?.getSubscription();
+      status.textContent = "최신 알림 코드를 확인하는 중입니다.";
+      const registration = await readyRechargeWorker();
+      const subscription = await registration.pushManager.getSubscription();
       if (!subscription) throw Error("이 기기의 푸시를 먼저 켜 주세요.");
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) throw Error("앱에 다시 로그인해 주세요.");
@@ -144,7 +156,7 @@ export function mountRechargeTools(anchor, userId, cycleDays) {
         throw Error(result?.error || "푸시 서버가 응답하지 못했습니다. 잠시 후 다시 시도해 주세요.");
       }
       if (result.failures) throw Error(result.error || "푸시를 보내지 못했습니다. 잠시 후 다시 시도해 주세요.");
-      status.textContent = "푸시 서비스가 테스트 요청을 받았습니다. 휴대폰 알림창에서 NRC 테스트 알림을 확인해 주세요.";
+      status.textContent = "휴대폰 알림창에서 ‘NRC 테스트 알림’과 ‘충전 예정 고객 D-3 1명 (예시)’을 확인해 주세요.";
     } catch (error) {
       status.textContent = error.message;
     } finally {

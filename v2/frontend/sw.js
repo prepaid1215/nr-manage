@@ -24,11 +24,11 @@ self.addEventListener("push", (event) => {
   const fallback = Number.isSafeInteger(count) && count > 0
     ? `3일 뒤 충전 예정 고객이 ${count}명 있습니다.`
     : "고객관리에서 충전 예정일을 확인해 주세요.";
-  const body = data.test ? "이 기기의 충전 알림 테스트입니다." :
+  const body = data.test ? "충전 예정 고객 D-3 1명 (예시)" :
     (groups.length ? "충전 예정 고객 " + groups.join(" · ") : fallback);
   event.waitUntil(self.registration.showNotification(data.test ? "NRC 테스트 알림" : "NRC 충전 예정 알림", {
     body,
-    icon: "./icon-192.png",
+    icon: new URL("./icon-192.png", self.registration.scope).href,
     tag: `recharge-${data.date || "due"}`,
   }));
 });
