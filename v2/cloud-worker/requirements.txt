@@ -5,3 +5,4 @@ cryptography==46.0.3
 playwright==1.61.0
 beautifulsoup4==4.14.2
 python-dotenv==1.2.1
+pywebpush==2.5.0

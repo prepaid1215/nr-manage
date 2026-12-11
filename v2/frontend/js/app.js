@@ -8,7 +8,8 @@ import {
 import {
   installRecoveryUi, signupQuiz, saveSignupQuiz, mountRecoverySettings, enforcePasswordChange,
 } from "./account-recovery.js?v=20261108-1";
-import { customersPage } from "./customers.js?v=20261202-1";
+import { customersPage } from "./customers.js?v=20261211-1";
+import { disableRechargePush } from "./recharge-tools.js?v=20261211-1";
 import { activityPage } from "./activity.js?v=20260916-4";
 import {
   checklistItemCount,
@@ -1291,6 +1292,7 @@ async function settings(initialView = "profile") {
     $("profileStatus").textContent = "내 정보를 저장했습니다.";
   };
   $("logout").onclick = async () => {
+    await disableRechargePush().catch(console.warn);
     await supabase.auth.signOut({ scope: "local" });
     location.reload();
   };
@@ -2069,7 +2071,8 @@ async function start() {
   $("appView").hidden = false;
   $("userName").textContent = `${me.name || username}님`;
   nav();
-  await show("home");
+  const openCustomers = new URL(location.href).searchParams.get("page") === "customers";
+  await show(openCustomers ? "customers" : "home");
   $("loginPassword").value = "";
   return true;
 }

@@ -19,6 +19,7 @@ from cryptography.fernet import Fernet, InvalidToken
 from flask import Flask, jsonify, request
 from account_recovery import SupabaseRecoveryStore, create_recovery_blueprint
 from lookup_jobs import create_lookup_blueprint
+from recharge_push import create_recharge_push_blueprint
 
 import scraper as scraper_module
 from scraper import run_combined
@@ -124,6 +125,9 @@ def admin_request(path, method="GET", body=None, prefer=None):
     if response.status_code >= 300:
         raise RuntimeError(f"Supabase 요청 실패({response.status_code}): {response.text}")
     return response.json() if response.text else None
+
+
+app.register_blueprint(create_recharge_push_blueprint(admin_request))
 
 
 def user_rest_request(path):
