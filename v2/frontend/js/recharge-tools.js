@@ -34,7 +34,8 @@ function accountFor(userId) {
 export function rechargeSmsUrl(userId, phone, date, agent = navigator.userAgent) {
   const { bank, number, holder } = accountFor(userId);
   const lines = [
-    "안녕하세요. 선불폰 요금 충전 안내드립니다.",
+    "안녕하세요. 앤텔레콤입니다.",
+    "선불폰 요금 충전 안내드립니다.",
     `충전 예정일은 ${date}입니다. 이용이 끊기지 않도록 예정일까지 충전 부탁드립니다.`,
   ];
   if (bank && number && holder) lines.push("", `입금 계좌 ${bank} ${number}`, `예금주 ${holder}`);
