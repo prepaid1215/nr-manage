@@ -4,15 +4,26 @@ const cloudUrl = window.nrcTestConfig ? "" : "https://nrc-sync-cloud-sg.onrender
 const accountKey = userId => `nrc-recharge-account:${userId}`;
 
 async function readyRechargeWorker() {
-  const scriptUrl = new URL("./sw.js?v=20261211-6", location.href).href;
-  const registration = await navigator.serviceWorker.register(scriptUrl, { updateViaCache: "none" });
-  const deadline = Date.now() + 12000;
-  while (Date.now() < deadline) {
-    const active = registration.active;
-    if (active?.scriptURL === scriptUrl && active.state === "activated") return registration;
-    await new Promise(resolve => setTimeout(resolve, 200));
+  const workers = navigator.serviceWorker;
+  const existing = await workers.getRegistration("./");
+  const installLatest = workers.register("./sw.js", { updateViaCache: "none" });
+  if (existing?.active?.state === "activated") {
+    installLatest.catch(() => {});
+    return existing;
   }
-  throw Error("알림 코드를 업데이트하고 있습니다. 잠시 후 다시 눌러 주세요.");
+
+  await installLatest;
+  let timeout;
+  try {
+    return await Promise.race([
+      workers.ready,
+      new Promise((_, reject) => {
+        timeout = setTimeout(() => reject(Error("알림을 준비하지 못했습니다. 앱을 다시 열어 주세요.")), 12000);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 function accountFor(userId) {
@@ -140,7 +151,7 @@ export function mountRechargeTools(anchor, userId, cycleDays) {
   test.onclick = async () => {
     enable.disabled = disable.disabled = test.disabled = true;
     try {
-      status.textContent = "최신 알림 코드를 확인하는 중입니다.";
+      status.textContent = "테스트 푸시를 보내는 중입니다.";
       const registration = await readyRechargeWorker();
       const subscription = await registration.pushManager.getSubscription();
       if (!subscription) throw Error("이 기기의 푸시를 먼저 켜 주세요.");
@@ -156,7 +167,7 @@ export function mountRechargeTools(anchor, userId, cycleDays) {
         throw Error(result?.error || "푸시 서버가 응답하지 못했습니다. 잠시 후 다시 시도해 주세요.");
       }
       if (result.failures) throw Error(result.error || "푸시를 보내지 못했습니다. 잠시 후 다시 시도해 주세요.");
-      status.textContent = "휴대폰 알림창에서 ‘NRC 테스트 알림’과 ‘충전 예정 고객 D-3 1명 (예시)’을 확인해 주세요.";
+      status.textContent = "테스트 푸시를 보냈습니다. 휴대폰 알림창에서 ‘NRC 테스트 알림’을 확인해 주세요.";
     } catch (error) {
       status.textContent = error.message;
     } finally {
