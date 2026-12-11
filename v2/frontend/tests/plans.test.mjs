@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { PLANS, plansFor, planLabel, findPlanByShort } from "../js/plans.js";
+import { PLANS, plansFor, planLabel, findPlanByShort, monthlyPlanPrice } from "../js/plans.js";
 import { contactName } from "../js/contact-name.js";
 
 assert.equal(PLANS.length, 74);
@@ -19,6 +19,18 @@ assert.equal(findPlanByShort("기본1", "KT").price, 12100);
 assert.equal(findPlanByShort("2.5", "LG U+").name, "L망 선불 데이터 2.5GB");
 assert.equal(findPlanByShort("없는요금제", "KT"), null);
 assert.match(planLabel(findPlanByShort("464", "LG U+")), /46,400원/);
+
+assert.equal(monthlyPlanPrice("기본2", "KT"), 15400);
+assert.equal(monthlyPlanPrice("앤텔레콤 L망 선불 LTE 기본1", "LG U+"), 12100);
+assert.equal(monthlyPlanPrice("선불 LTE 24", "KT"), 26400);
+assert.equal(monthlyPlanPrice("28", "KT"), 30800);
+assert.equal(monthlyPlanPrice("L망선불39610.3GB", "LG U+"), 39600);
+assert.equal(monthlyPlanPrice("후불7G", "LG U+"), 17900);
+assert.equal(monthlyPlanPrice("기본1", ""), 12100);
+assert.equal(monthlyPlanPrice("기본2", "LG U+"), null);
+assert.equal(monthlyPlanPrice("2.5", "LG U+"), 17000);
+assert.equal(monthlyPlanPrice("25", "LG U+"), null);
+assert.equal(monthlyPlanPrice("없는요금제", "KT"), null);
 
 // 고른 요금제가 이름에 붙는 모습
 const named = (short, network) =>

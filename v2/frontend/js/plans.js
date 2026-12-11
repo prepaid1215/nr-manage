@@ -80,6 +80,20 @@ export const PLANS = [
 export const plansFor = (network) =>
   network ? PLANS.filter((plan) => plan.network === network) : PLANS;
 
+const normalizePlanName = (name) =>
+  String(name ?? "").normalize("NFKC").replace(/\s+/g, "").toLowerCase()
+    .replace(/^앤텔레콤/, "").replace(/^[kl]망/, "");
+
+export const monthlyPlanPrice = (name, network) => {
+  const key = normalizePlanName(name);
+  if (!key) return null;
+  const matchingPlans = plansFor(network).filter(
+    (plan) => normalizePlanName(plan.short) === key || normalizePlanName(plan.name) === key,
+  );
+  const price = matchingPlans[0]?.price;
+  return matchingPlans.every((plan) => plan.price === price) ? price ?? null : null;
+};
+
 export const planLabel = (plan) =>
   `${plan.name} · ${plan.price.toLocaleString("ko-KR")}원 · ${plan.pay}`;
 
