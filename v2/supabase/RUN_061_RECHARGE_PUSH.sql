@@ -21,6 +21,7 @@ grant select (endpoint, owner_id, p256dh, auth_secret, cycle_days, lead_days),
   update (endpoint, owner_id, p256dh, auth_secret, cycle_days, lead_days), delete
   on public.recharge_push_devices to authenticated;
 grant all on public.recharge_push_devices to service_role;
+grant select (id, owner_id, activation_date, status) on public.customers to service_role;
 
 drop policy if exists recharge_device_owner on public.recharge_push_devices;
 create policy recharge_device_owner on public.recharge_push_devices
