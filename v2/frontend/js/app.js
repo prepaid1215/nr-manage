@@ -8,7 +8,8 @@ import {
 import {
   installRecoveryUi, signupQuiz, saveSignupQuiz, mountRecoverySettings, enforcePasswordChange,
 } from "./account-recovery.js?v=20261108-1";
-import { customersPage } from "./customers.js?v=20261202-1";
+import { customersPage } from "./customers.js?v=20261211-3";
+import { disableRechargePush } from "./recharge-tools.js?v=20261211-3";
 import { activityPage } from "./activity.js?v=20260916-4";
 import {
   checklistItemCount,
@@ -1135,7 +1136,7 @@ async function organizationDashboard(targetOwner) {
 const LOCAL_SYNC = "http://127.0.0.1:5050";
 const SYNC_DOWNLOAD =
   "https://raw.githubusercontent.com/prepaid1215/nr-manage/1799347f0584b29e0eeb7e6e15c0c2c7f6f2674c/v2/sync-client/installer/NRCSync.exe";
-const CLOUD_SYNC = "https://nrc-sync-cloud-sg.onrender.com";
+const CLOUD_SYNC = window.nrcTestConfig?.cloudUrl ?? "https://nrc-sync-cloud-sg.onrender.com";
 function setupAdminToggle() {
   const heading = $("accountHeading");
   const wrap = $("adminToggleWrap");
@@ -1291,6 +1292,7 @@ async function settings(initialView = "profile") {
     $("profileStatus").textContent = "내 정보를 저장했습니다.";
   };
   $("logout").onclick = async () => {
+    await disableRechargePush().catch(console.warn);
     await supabase.auth.signOut({ scope: "local" });
     location.reload();
   };
@@ -2069,7 +2071,8 @@ async function start() {
   $("appView").hidden = false;
   $("userName").textContent = `${me.name || username}님`;
   nav();
-  await show("home");
+  const openCustomers = new URL(location.href).searchParams.get("page") === "customers";
+  await show(openCustomers ? "customers" : "home");
   $("loginPassword").value = "";
   return true;
 }

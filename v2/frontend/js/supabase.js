@@ -1,7 +1,10 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { friendlyError } from "./errors.js?v=20260830-1";
-const url = "https://ymagjzwebshfnjiisrao.supabase.co";
-const key = "sb_publishable_odxxHbBufV-ZSFlVJ8xFiw_18hBVyJf";
+if (location.pathname.startsWith("/preview/") && !window.nrcTestConfig) {
+  throw Error("테스트 사이트 연결 설정을 불러오지 못했습니다.");
+}
+const url = window.nrcTestConfig?.supabaseUrl ?? "https://ymagjzwebshfnjiisrao.supabase.co";
+const key = window.nrcTestConfig?.supabaseKey ?? "sb_publishable_odxxHbBufV-ZSFlVJ8xFiw_18hBVyJf";
 const REMEMBER_KEY = "nrc-remember-login";
 export function setRememberLogin(remember) {
   try {

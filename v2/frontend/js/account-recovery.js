@@ -1,6 +1,6 @@
 import { supabase } from "./supabase.js?v=20260829-34";
 
-const BASE = "https://nrc-sync-cloud-sg.onrender.com/account-recovery";
+const BASE = (window.nrcTestConfig?.cloudUrl ?? "https://nrc-sync-cloud-sg.onrender.com") + "/account-recovery";
 export const QUESTIONS = [
   ["secret_word", "나만 아는 비밀 단어는?"],
   ["memory_place", "나만 기억하는 특별한 장소는?"],
