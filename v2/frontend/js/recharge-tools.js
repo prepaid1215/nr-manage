@@ -139,8 +139,11 @@ export function mountRechargeTools(anchor, userId, cycleDays) {
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.access_token },
         body: JSON.stringify({ endpoint: subscription.endpoint }),
       });
-      const result = await response.json();
-      if (!response.ok || result.failures) throw Error(result.error || "푸시를 보내지 못했습니다. 잠시 후 다시 시도해 주세요.");
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || typeof result?.sent !== "number") {
+        throw Error(result?.error || "푸시 서버가 응답하지 못했습니다. 잠시 후 다시 시도해 주세요.");
+      }
+      if (result.failures) throw Error(result.error || "푸시를 보내지 못했습니다. 잠시 후 다시 시도해 주세요.");
       status.textContent = result.sent
         ? "이 기기로 푸시를 보냈습니다."
         : "오늘 이미 발송했거나 선택한 날짜에 충전 예정인 고객이 없습니다.";
