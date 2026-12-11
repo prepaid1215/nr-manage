@@ -8,8 +8,8 @@ import {
 import {
   installRecoveryUi, signupQuiz, saveSignupQuiz, mountRecoverySettings, enforcePasswordChange,
 } from "./account-recovery.js?v=20261108-1";
-import { customersPage } from "./customers.js?v=20261211-7";
-import { disableRechargePush } from "./recharge-tools.js?v=20261211-7";
+import { customersPage } from "./customers.js?v=20261211-8";
+import { disableRechargePush } from "./recharge-tools.js?v=20261211-8";
 import { activityPage } from "./activity.js?v=20260916-4";
 import {
   checklistItemCount,
