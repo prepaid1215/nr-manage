@@ -144,9 +144,7 @@ export function mountRechargeTools(anchor, userId, cycleDays) {
         throw Error(result?.error || "푸시 서버가 응답하지 못했습니다. 잠시 후 다시 시도해 주세요.");
       }
       if (result.failures) throw Error(result.error || "푸시를 보내지 못했습니다. 잠시 후 다시 시도해 주세요.");
-      status.textContent = result.sent
-        ? "이 기기로 푸시를 보냈습니다."
-        : "오늘 이미 발송했거나 선택한 날짜에 충전 예정인 고객이 없습니다.";
+      status.textContent = "푸시 서비스가 테스트 요청을 받았습니다. 휴대폰 알림창에서 NRC 테스트 알림을 확인해 주세요.";
     } catch (error) {
       status.textContent = error.message;
     } finally {
