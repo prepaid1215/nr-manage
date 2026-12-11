@@ -17,9 +17,14 @@ self.addEventListener("push", (event) => {
   let data = {};
   try { data = event.data?.json() || {}; } catch {}
   const count = Number(data.count);
-  const body = Number.isSafeInteger(count) && count > 0
+  const groups = [3, 2, 1].flatMap(day => {
+    const groupCount = Number(data.days?.[day]);
+    return Number.isSafeInteger(groupCount) && groupCount > 0 ? ["D-" + day + " " + groupCount + "명"] : [];
+  });
+  const fallback = Number.isSafeInteger(count) && count > 0
     ? `3일 뒤 충전 예정 고객이 ${count}명 있습니다.`
     : "고객관리에서 충전 예정일을 확인해 주세요.";
+  const body = groups.length ? "충전 예정 고객 " + groups.join(" · ") : fallback;
   event.waitUntil(self.registration.showNotification("NRC 충전 예정 알림", {
     body,
     icon: "./icon-192.png",

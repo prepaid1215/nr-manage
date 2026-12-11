@@ -7,6 +7,7 @@ COPY v2/cloud-worker/cloud_service.py ./cloud_service.py
 COPY v2/cloud-worker/account_recovery.py ./account_recovery.py
 COPY v2/cloud-worker/lookup_jobs.py ./lookup_jobs.py
 COPY v2/cloud-worker/recharge_push.py ./recharge_push.py
+COPY v2/frontend/ ./frontend/
 COPY v2/sync-client/scraper.py ./scraper.py
 COPY v2/sync-client/sync_version.py ./sync_version.py
 COPY v2/sync-client/work_guard.py ./work_guard.py

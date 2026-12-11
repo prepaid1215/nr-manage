@@ -57,7 +57,7 @@ def create_recharge_push_blueprint(admin_request):
                         "endpoint": endpoint,
                         "keys": {"p256dh": device["p256dh"], "auth": device["auth_secret"]},
                     },
-                    data=json.dumps({"count": device["due_count"], "date": device["send_on"]}),
+                    data=json.dumps({"count": device["due_count"], "date": device["send_on"], "days": device["due_days"]}),
                     vapid_private_key=key,
                     vapid_claims={"sub": subject},
                     ttl=3600,

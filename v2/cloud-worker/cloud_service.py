@@ -16,7 +16,7 @@ from urllib.parse import quote
 
 import requests
 from cryptography.fernet import Fernet, InvalidToken
-from flask import Flask, jsonify, request
+from flask import Flask, Response, jsonify, redirect, request, send_from_directory
 from account_recovery import SupabaseRecoveryStore, create_recovery_blueprint
 from lookup_jobs import create_lookup_blueprint
 from recharge_push import create_recharge_push_blueprint
@@ -37,6 +37,28 @@ POLL_SECONDS = int(os.getenv("POLL_SECONDS", "4"))
 RUN_BROWSER_WORKER = os.getenv("RUN_BROWSER_WORKER", "false").lower() == "true"
 
 app = Flask(__name__)
+if os.getenv("NRC_TEST_SITE") == "true":
+    production_url = "https://ymagjzwebshfnjiisrao.supabase.co"
+    if SUPABASE_URL.lower() == production_url or not SUPABASE_ANON_KEY.startswith("sb_publishable_") or not SUPABASE_SERVICE_ROLE_KEY:
+        raise RuntimeError("테스트 사이트에는 별도 Supabase 프로젝트와 테스트 키가 필요합니다.")
+    frontend_dir = Path(__file__).resolve().with_name("frontend")
+    if not frontend_dir.is_dir():
+        frontend_dir = Path(__file__).resolve().parent.parent / "frontend"
+
+    @app.get("/")
+    def test_site_home():
+        return redirect("/preview/index.html")
+
+    @app.get("/preview/runtime-config.js")
+    def test_site_config():
+        config = {"supabaseUrl": SUPABASE_URL, "supabaseKey": SUPABASE_ANON_KEY, "cloudUrl": ""}
+        return Response("window.nrcTestConfig = " + json.dumps(config) + ";",
+                        mimetype="application/javascript", headers={"Cache-Control": "no-store"})
+
+    @app.get("/preview/<path:asset>")
+    def test_site_asset(asset):
+        return send_from_directory(frontend_dir, asset, max_age=0)
+
 app.register_blueprint(create_recovery_blueprint(
     SupabaseRecoveryStore(SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY),
     SUPABASE_SERVICE_ROLE_KEY, APP_ORIGIN,

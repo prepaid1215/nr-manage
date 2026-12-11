@@ -1,6 +1,6 @@
 import { supabase } from "./supabase.js?v=20260829-34";
 
-const cloudUrl = "https://nrc-sync-cloud-sg.onrender.com";
+const cloudUrl = window.nrcTestConfig ? "" : "https://nrc-sync-cloud-sg.onrender.com";
 const accountKey = userId => `nrc-recharge-account:${userId}`;
 
 function accountFor(userId) {
@@ -41,7 +41,13 @@ export function mountRechargeTools(anchor, userId, cycleDays) {
       <p class="help" aria-live="polite" data-account-status>입력한 계좌는 이 기기에 저장되고 충전 요청 문자에 들어갑니다.</p>
     </form>
     <div class="customer-export-tools">
-      <button type="button" data-enable>이 기기 D-3 푸시 켜기</button>
+      <fieldset>
+        <legend>푸시 받을 날짜</legend>
+        <label><input type="checkbox" value="3" data-lead checked> D-3</label>
+        <label><input type="checkbox" value="2" data-lead> D-2</label>
+        <label><input type="checkbox" value="1" data-lead> D-1</label>
+      </fieldset>
+      <button type="button" data-enable>이 기기 푸시 켜기 · 설정 저장</button>
       <button type="button" data-disable>이 기기 푸시 끄기</button>
       <p class="help" aria-live="polite" data-push-status></p>
     </div>
@@ -51,6 +57,16 @@ export function mountRechargeTools(anchor, userId, cycleDays) {
   const status = tools.querySelector("[data-push-status]");
   const enable = tools.querySelector("[data-enable]");
   const disable = tools.querySelector("[data-disable]");
+  const leadControls = [...tools.querySelectorAll("[data-lead]")];
+  const leadKey = 'nrc-recharge-lead-days:' + userId;
+  try {
+    const stored = JSON.parse(localStorage.getItem(leadKey)) || [3];
+    for (const input of leadControls) input.checked = stored.includes(Number(input.value));
+  } catch {}
+  const selectedDays = () => leadControls.filter(input => input.checked).map(input => Number(input.value));
+  for (const input of leadControls) {
+    input.onchange = () => { status.textContent = "변경 사항을 적용하려면 푸시 설정을 저장해 주세요."; };
+  }
   const supported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
   const account = accountFor(userId);
   for (const field of ["bank", "number", "holder"]) form.elements[field].value = account[field] || "";
@@ -73,15 +89,21 @@ export function mountRechargeTools(anchor, userId, cycleDays) {
     status.textContent = "푸시를 지원하는 브라우저에서 열어 주세요. 아이폰은 홈 화면에 추가한 앱에서 설정할 수 있습니다.";
     return;
   }
-  async function save(subscription) {
+  async function save(subscription, leadDays) {
     const { endpoint, keys } = subscription.toJSON();
     const { error } = await supabase.from("recharge_push_devices").upsert({
-      endpoint, owner_id: userId, p256dh: keys.p256dh, auth_secret: keys.auth, cycle_days: cycleDays(),
+      endpoint, owner_id: userId, p256dh: keys.p256dh, auth_secret: keys.auth, cycle_days: cycleDays(), ...(leadDays ? { lead_days: leadDays } : {}),
     }, { onConflict: "endpoint" });
     if (error) throw error;
   }
   enable.onclick = async () => {
     enable.disabled = disable.disabled = true;
+    const leadDays = selectedDays();
+    if (!leadDays.length) {
+      status.textContent = "푸시 받을 날짜를 하나 이상 선택해 주세요.";
+      enable.disabled = disable.disabled = false;
+      return;
+    }
     let created;
     try {
       if (await Notification.requestPermission() !== "granted") throw Error("휴대폰 알림 권한을 허용해 주세요.");
@@ -94,8 +116,9 @@ export function mountRechargeTools(anchor, userId, cycleDays) {
       if (!subscription) {
         created = subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: publicKey });
       }
-      await save(subscription);
-      status.textContent = "이 기기의 D-3 푸시를 켰습니다.";
+      await save(subscription, leadDays);
+      localStorage.setItem(leadKey, JSON.stringify(leadDays));
+      status.textContent = "푸시 날짜를 저장했습니다. " + leadDays.map(day => "D-" + day).join(", ");
     } catch (error) {
       await created?.unsubscribe().catch(() => {});
       status.textContent = error instanceof Error ? error.message : "푸시 등록에 실패했습니다. 잠시 후 다시 시도해 주세요.";

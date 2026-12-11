@@ -1,7 +1,7 @@
-import { mountRechargeTools, rechargeSmsUrl } from "./recharge-tools.js?v=20261211-1";
+import { mountRechargeTools, rechargeSmsUrl } from "./recharge-tools.js?v=20261211-2";
 import{supabase}from'./supabase.js?v=20260829-34';
 import{showsVisitBranch,visitBranchPatch,isMissingBranchColumn,memoWithBranch,visitLabel,loadCenterNames}from'./customer-visit.js?v=20261128-5';
-const CLOUD_SYNC='https://nrc-sync-cloud-sg.onrender.com';
+const CLOUD_SYNC=window.nrcTestConfig?.cloudUrl??'https://nrc-sync-cloud-sg.onrender.com';
 // 방문개통 요청서는 클라우드 백엔드의 네이버 CLOVA OCR을 우선 시도하고,
 // 아직 설정 전이거나 요청이 실패하면 호출부에서 로컬 Tesseract로 대체한다.
 async function cloudOcrVisitForm(file){

@@ -8,8 +8,8 @@ import {
 import {
   installRecoveryUi, signupQuiz, saveSignupQuiz, mountRecoverySettings, enforcePasswordChange,
 } from "./account-recovery.js?v=20261108-1";
-import { customersPage } from "./customers.js?v=20261211-1";
-import { disableRechargePush } from "./recharge-tools.js?v=20261211-1";
+import { customersPage } from "./customers.js?v=20261211-2";
+import { disableRechargePush } from "./recharge-tools.js?v=20261211-2";
 import { activityPage } from "./activity.js?v=20260916-4";
 import {
   checklistItemCount,
@@ -1136,7 +1136,7 @@ async function organizationDashboard(targetOwner) {
 const LOCAL_SYNC = "http://127.0.0.1:5050";
 const SYNC_DOWNLOAD =
   "https://raw.githubusercontent.com/prepaid1215/nr-manage/1799347f0584b29e0eeb7e6e15c0c2c7f6f2674c/v2/sync-client/installer/NRCSync.exe";
-const CLOUD_SYNC = "https://nrc-sync-cloud-sg.onrender.com";
+const CLOUD_SYNC = window.nrcTestConfig?.cloudUrl ?? "https://nrc-sync-cloud-sg.onrender.com";
 function setupAdminToggle() {
   const heading = $("accountHeading");
   const wrap = $("adminToggleWrap");
