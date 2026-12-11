@@ -301,25 +301,53 @@ export async function customersPage(root,me,options){
   $('customerSummary').insertAdjacentHTML('beforebegin', `<details class="transfer-history plan-message-settings" id="plan396MessageSettings" hidden>
     <summary>396 안내 문자 편집</summary>
     <form id="plan396MessageForm">
-      <label for="plan396Message">문자 내용</label>
-      <textarea id="plan396Message" rows="8" required></textarea>
-      <div class="plan-message-actions">
-        <button class="primary compact" type="submit">문구 저장</button>
-        <button class="secondary compact" id="plan396MessageReset" type="button">기본 문구 불러오기</button>
-      </div>
-      <p class="help" id="plan396MessageStatus" role="status">저장한 문구는 이 기기의 현재 계정에 적용됩니다.</p>
+      <fieldset id="plan396MessageFields" disabled>
+        <label for="plan396Message">문자 내용</label>
+        <textarea id="plan396Message" rows="8" required></textarea>
+        <div class="plan-message-actions">
+          <button class="primary compact" type="submit">문구 저장</button>
+          <button class="secondary compact" id="plan396MessageReset" type="button">기본 문구 불러오기</button>
+        </div>
+      </fieldset>
+      <p class="help" id="plan396MessageStatus" role="status">계정에서 문구를 불러오는 중입니다.</p>
     </form>
   </details>`);
   const planMessageKey = `nrc-plan396-message:${me.id}`;
+  const planMessageFields = $('plan396MessageFields');
   const planMessageField = $('plan396Message');
   const planMessageStatus = $('plan396MessageStatus');
-  let savedPlanMessage = defaultPlan396Message;
-  try {
-    savedPlanMessage = localStorage.getItem(planMessageKey)?.trim() || defaultPlan396Message;
-  } catch {}
-  planMessageField.value = savedPlanMessage;
+  const accountPlanMessage = () => supabase.from('plan_sms_templates');
+  const readPlanMessage = () =>
+    accountPlanMessage().select('body').eq('owner_id', me.id).maybeSingle();
+  let savedPlanMessage = null;
+  async function loadPlanMessage() {
+    let localMessage;
+    try { localMessage = localStorage.getItem(planMessageKey)?.trim(); } catch {}
+    try {
+      let { data, error } = await readPlanMessage();
+      if (error) throw error;
+      if (!data && localMessage) {
+        const migration = await accountPlanMessage().upsert(
+          { owner_id: me.id, body: localMessage },
+          { onConflict: 'owner_id', ignoreDuplicates: true },
+        );
+        if (migration.error) throw migration.error;
+        ({ data, error } = await readPlanMessage());
+        if (error) throw error;
+      }
+      savedPlanMessage = data?.body ?? defaultPlan396Message;
+      planMessageStatus.textContent = '같은 계정으로 로그인한 다른 기기에서도 이 문구를 사용합니다.';
+      try { localStorage.removeItem(planMessageKey); } catch {}
+    } catch {
+      savedPlanMessage = localMessage || defaultPlan396Message;
+      planMessageStatus.textContent = '계정 문구를 불러오지 못했습니다. 다시 열어 확인해 주세요.';
+    }
+    planMessageField.value = savedPlanMessage;
+    planMessageFields.disabled = false;
+    if (planMessageFields.isConnected) render();
+  }
 
-  $('plan396MessageForm').onsubmit = (event) => {
+  $('plan396MessageForm').onsubmit = async (event) => {
     event.preventDefault();
     const message = planMessageField.value.trim();
     if (!message) {
@@ -327,15 +355,24 @@ export async function customersPage(root,me,options){
       planMessageField.focus();
       return;
     }
+    planMessageFields.disabled = true;
+    planMessageStatus.textContent = '계정에 문구를 저장하는 중입니다.';
     try {
-      localStorage.setItem(planMessageKey, message);
+      const { error } = await accountPlanMessage().upsert(
+        { owner_id: me.id, body: message },
+        { onConflict: 'owner_id' },
+      );
+      if (error) throw error;
+      savedPlanMessage = message;
+      planMessageField.value = message;
+      planMessageStatus.textContent = '문구를 계정에 저장했습니다.';
+      try { localStorage.removeItem(planMessageKey); } catch {}
+      if (planMessageFields.isConnected) render();
     } catch {
-      planMessageStatus.textContent = '이 기기에 문구를 저장하지 못했습니다.';
-      return;
+      planMessageStatus.textContent = '문구를 저장하지 못했습니다. 다시 시도해 주세요.';
+    } finally {
+      planMessageFields.disabled = false;
     }
-    savedPlanMessage = message;
-    planMessageStatus.textContent = '문구를 저장했습니다.';
-    render();
   };
   planMessageField.oninput = () => {
     planMessageStatus.textContent = '문구를 사용하려면 저장해 주세요.';
@@ -348,10 +385,10 @@ export async function customersPage(root,me,options){
   const rechargeDays = [3, 2, 1];
   const renderCustomer = ({ row: r, due }, showPlanOffer) => {
     const smsPhone = r.phone?.trim();
-    const planOfferUrl = showPlanOffer ? plan396SmsUrl(smsPhone, savedPlanMessage) : "";
+    const planOfferUrl = showPlanOffer && savedPlanMessage !== null ? plan396SmsUrl(smsPhone, savedPlanMessage) : "";
     const planOffer = planOfferUrl
       ? `<a class="customer-plan-sms" href="${esc(planOfferUrl)}">396 안내 문자</a>`
-      : '<button class="customer-plan-sms" type="button" disabled>396 안내 문자 <small>개통번호 확인 필요</small></button>';
+      : `<button class="customer-plan-sms" type="button" disabled>396 안내 문자 <small>${savedPlanMessage === null ? '문구 불러오는 중' : '개통번호 확인 필요'}</small></button>`;
     const smsUrl = due?.alert && smsPhone ? rechargeSmsUrl(r.owner_id === me.id ? me.id : null, smsPhone, due.date) : "";
     return`<article class="customer-item${showPlanOffer?' has-plan-offer':''}"><button class="customer-main" data-edit="${esc(r.id)}"><b>${esc(r.name)} ${due?`<i class="due-pill ${due.alert?'alert':''}">${due.label}</i>`:''}</b><small>개통 ${esc(phone(r.phone)||'-')} · 연락 ${esc(phone(r.contact_phone)||'-')} · ${esc(r.network||'통신사 미지정')} ${esc(r.plan||'')}${r.payment_method?` · <i class="payment-pill ${r.payment_method==='카드'?'card':'cash'}">${esc(r.payment_method)}</i>`:''}</small><small>${due?`충전예정 ${due.date}`:'개통일 미입력'} · ${r.owner_id===me.id?'내 고객':'공유 고객'}${visitLabel(r)?` · ${esc(visitLabel(r))}`:''}</small>${r.memo?`<span>${esc(r.memo)}</span>`:''}</button>${showPlanOffer?planOffer:''}${smsUrl?`<a class="customer-sms" href="${esc(smsUrl)}"><span>충전 요청 문자<br><small>${esc(phone(smsPhone))}</small></span></a>`:''}${r.owner_id===me.id?`<button class="customer-delete" data-delete="${esc(r.id)}">삭제</button>`:''}</article>`;
   };
@@ -513,7 +550,7 @@ export async function customersPage(root,me,options){
   $('repurchaseBack').onclick=()=>{$('repurchaseAmountForm').hidden=true;repurchaseTarget=null};
   $('repurchaseSkip').onclick=()=>{repurchaseTarget=null;$('repurchaseSelected').textContent='특정 고객 지정 없이 등록합니다.';$('repurchaseAmountForm').hidden=false;$('repurchaseValue').value='';$('repurchaseDate').value=localDate();$('repurchaseNpay').checked=false;$('repurchaseValue').focus()};
   $('repurchaseAmountForm').onsubmit=async e=>{e.preventDefault();const amount=Number($('repurchaseValue').value||0);if(amount>0)await recordTransfer('repurchase',amount,repurchaseTarget?{id:repurchaseTarget.id,name:repurchaseTarget.name}:null,$('repurchaseDate').value||localDate(),$('repurchaseNpay').checked);repurchaseDialog.close()};
-  await load();
+  await Promise.all([load(), loadPlanMessage()]);
   renderTransferList();
   if(options?.openAdd)open();
 }

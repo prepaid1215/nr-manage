@@ -410,6 +410,7 @@ button:active{transform:translateY(1px)}button:disabled{cursor:not-allowed;opaci
 .customer-plan-sms{display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;margin:8px;padding:8px 12px;border:1px solid var(--brand);border-radius:9px;color:var(--brand);background:#fff;font-size:13px;font-weight:700;text-decoration:none}
 .customer-plan-sms:disabled{border-color:var(--line);color:var(--muted)}
 .plan-message-settings form{display:grid;gap:8px;padding:12px}
+.plan-message-settings fieldset{display:grid;gap:8px;min-width:0;margin:0;padding:0;border:0}
 .plan-message-settings textarea{width:100%;resize:vertical}
 .plan-message-actions{display:flex;flex-wrap:wrap;gap:8px}
 .plan-message-settings .help{margin:0}
