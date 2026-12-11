@@ -84,11 +84,12 @@ const normalizePlanName = (name) =>
   String(name ?? "").normalize("NFKC").replace(/\s+/g, "").toLowerCase()
     .replace(/^앤텔레콤/, "").replace(/^[kl]망/, "");
 
-export const monthlyPlanPrice = (name, network) => {
+export const monthlyPlanPrice = (name, network, pay) => {
   const key = normalizePlanName(name);
   if (!key) return null;
   const matchingPlans = plansFor(network).filter(
-    (plan) => normalizePlanName(plan.short) === key || normalizePlanName(plan.name) === key,
+    (plan) => (!pay || plan.pay === pay) &&
+      (normalizePlanName(plan.short) === key || normalizePlanName(plan.name) === key),
   );
   const price = matchingPlans[0]?.price;
   return matchingPlans.every((plan) => plan.price === price) ? price ?? null : null;

@@ -1,5 +1,5 @@
 import { supabase } from "./supabase.js?v=20260829-34";
-import { smsUrl } from "./sms.js?v=20261211-12";
+import { smsUrl } from "./sms.js?v=20261211-13";
 
 const cloudUrl = window.nrcTestConfig ? "" : "https://nrc-sync-cloud-sg.onrender.com";
 const accountKey = userId => `nrc-recharge-account:${userId}`;

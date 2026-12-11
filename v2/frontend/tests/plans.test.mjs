@@ -26,6 +26,8 @@ assert.equal(monthlyPlanPrice("선불 LTE 24", "KT"), 26400);
 assert.equal(monthlyPlanPrice("28", "KT"), 30800);
 assert.equal(monthlyPlanPrice("L망선불39610.3GB", "LG U+"), 39600);
 assert.equal(monthlyPlanPrice("후불7G", "LG U+"), 17900);
+assert.equal(monthlyPlanPrice("후불7G", "LG U+", "선불"), null);
+assert.equal(monthlyPlanPrice("선불 LTE 기본2", "KT", "선불"), 15400);
 assert.equal(monthlyPlanPrice("기본1", ""), 12100);
 assert.equal(monthlyPlanPrice("기본2", "LG U+"), null);
 assert.equal(monthlyPlanPrice("2.5", "LG U+"), 17000);

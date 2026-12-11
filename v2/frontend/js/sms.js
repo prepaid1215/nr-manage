@@ -4,7 +4,8 @@ export function smsUrl(phone, body, agent = navigator.userAgent, touchPoints = n
 }
 
 export function plan396SmsUrl(activationPhone, agent, touchPoints) {
-  const recipient = String(activationPhone ?? "").trim().replace(/[\s()-]/g, "");
+  const recipient = String(activationPhone ?? "").normalize("NFKC").replace(/[\s().\-\u200B-\u200F]/g, "")
+    .replace(/^\+82(?=0?1)/, "").replace(/^(?=1[016789]\d{7,8}$)/, "0");
   if (!/^01[016789]\d{7,8}$/.test(recipient)) return "";
 
   const body = [
