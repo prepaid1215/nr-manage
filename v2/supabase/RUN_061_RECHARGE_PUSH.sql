@@ -14,6 +14,7 @@ alter table public.recharge_push_devices
   check (cardinality(lead_days) between 1 and 3
     and array_position(lead_days, null) is null
     and lead_days <@ array[1, 2, 3]);
+alter table public.recharge_push_devices add column if not exists last_test_at timestamptz;
 alter table public.recharge_push_devices enable row level security;
 revoke all on public.recharge_push_devices from public, anon, authenticated;
 grant select (endpoint, owner_id, p256dh, auth_secret, cycle_days, lead_days),
