@@ -580,8 +580,35 @@ button:active{transform:translateY(1px)}button:disabled{cursor:not-allowed;opaci
 #rechargeAlertSummary{padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--brand-soft);font:inherit;text-align:left;cursor:pointer}
 #rechargeAlertSummary[aria-pressed="true"]{border-color:var(--brand)}
 .customer-recharge-day{margin:6px 0 0;color:var(--brand);font-size:14px}
+#rcGridToggle { display: none; }
 
 @media (max-width: 720px) {
+  #rcGridToggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 44px;
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--card);
+    color: var(--text);
+    font-size: 13px;
+    text-align: left;
+  }
+  #rcFilterSummary { margin-left: auto; color: var(--muted); }
+  #rcGridToggle::after {
+    content: "";
+    width: 7px;
+    height: 7px;
+    flex: none;
+    border: solid var(--muted);
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(45deg);
+  }
+  #rcGridToggle[aria-expanded="true"]::after { transform: rotate(225deg); }
+  #rcGridToggle[aria-expanded="false"] + #rcGridFilters { display: none; }
   #rcBody > .view-tabs {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));

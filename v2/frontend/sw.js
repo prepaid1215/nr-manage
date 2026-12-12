@@ -10,7 +10,10 @@ self.addEventListener("activate", (event) => {
 });
 
 self.addEventListener("fetch", (event) => {
-  event.respondWith(fetch(event.request));
+  const request = event.request;
+  if (request.method === "GET" && request.mode === "navigate" && new URL(request.url).origin === self.location.origin) {
+    event.respondWith(fetch(request, { cache: "no-cache" }));
+  }
 });
 
 self.addEventListener("push", (event) => {

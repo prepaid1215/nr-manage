@@ -21,7 +21,7 @@ import { performancePage } from "./performance.js?v=20261128-1";
 import { manualClosePage } from "./manual-close.js?v=20261130-3";
 import { customTreePage } from "./custom-tree.js?v=20261128-1";
 import { closingLabPage } from "./closing-lab.js?v=20261130-3";
-import { recordsPage } from "./records.js?v=20261130-2";
+import { recordsPage } from "./records.js?v=20261212-2";
 import { scheduleTimeNote, missingRecordSchedules, scheduleKind } from "./schedule-hint.js?v=20261125-20";
 import { teamPage } from "./team.js?v=20261101-10";
 import { localDate, monthRange } from "./date.js?v=20260829-25";
@@ -2071,8 +2071,8 @@ async function start() {
   $("appView").hidden = false;
   $("userName").textContent = `${me.name || username}님`;
   nav();
-  const openCustomers = new URL(location.href).searchParams.get("page") === "customers";
-  await show(openCustomers ? "customers" : "home");
+  const startPage = new URL(location.href).searchParams.get("page");
+  await show(["customers", "records"].includes(startPage) ? startPage : "home");
   $("loginPassword").value = "";
   return true;
 }
