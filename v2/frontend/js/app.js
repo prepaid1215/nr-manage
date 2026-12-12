@@ -1147,7 +1147,7 @@ async function organizationDashboard(targetOwner) {
 }
 const LOCAL_SYNC = "http://127.0.0.1:5050";
 const SYNC_DOWNLOAD =
-  "https://raw.githubusercontent.com/prepaid1215/nr-manage/ffa1f34bdfacabe1bc1f73c32888f7d56f5691fe/v2/sync-client/installer/NRCSync.exe";
+  "https://raw.githubusercontent.com/prepaid1215/nr-manage/27f5fc6ec584e5a78323c9cdfb932c89fb7062f3/v2/sync-client/installer/NRCSync.exe";
 const CLOUD_SYNC = window.nrcTestConfig?.cloudUrl ?? "https://nrc-sync-cloud-sg.onrender.com";
 function setupAdminToggle() {
   const heading = $("accountHeading");
