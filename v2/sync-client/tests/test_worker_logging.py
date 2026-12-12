@@ -54,6 +54,7 @@ class ProcessJobLogTests(unittest.TestCase):
             mock.patch.object(queue_worker, "DATA_DIR", Path(self.tmp.name)),
             mock.patch.object(queue_worker, "_load_device", return_value={"id": "dev-1"}),
             mock.patch.object(queue_worker, "heartbeat", return_value=True),
+            mock.patch.object(queue_worker, "_rest", return_value=[]),
         ]
         for patch in patches:
             patch.start()

@@ -442,7 +442,13 @@ def process_job(job):
         scraper_module.USER_PW = credentials["password"]
         scraper_module.TRACKED_MEMBERS = tracked
         try:
-            run_combined()
+            closing_dates = _rest("rpc/pc_job_closing_dates", "POST",
+                                  {"p_device": device["id"], "p_job": job["id"]})
+            if closing_dates:
+                log_event("본사 전회차 확인: " + ", ".join(closing_dates))
+                run_combined(closing_dates=closing_dates)
+            else:
+                run_combined()
         finally:
             scraper_module.TRACKED_MEMBERS = []
         data = _load_combined()

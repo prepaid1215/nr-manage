@@ -9,7 +9,8 @@ import os
 import json
 import re
 import time
-from datetime import datetime
+from datetime import date, datetime, timedelta, timezone
+from calendar import monthrange
 from pathlib import Path
 from dotenv import load_dotenv
 from bs4 import BeautifulSoup
@@ -222,6 +223,64 @@ def scrape_sales(page, period="당월"):
     save_json(filename, result)
     save_json("sales_latest.json", result)  # 항상 최신 파일도 따로 저장
     return result
+
+
+KST = timezone(timedelta(hours=9))
+
+
+def closing_week(day):
+    ends = (8, 15, 23, monthrange(day.year, day.month)[1])
+    index = next(i for i, end in enumerate(ends) if day.day <= end)
+    start = day.replace(day=1 if index == 0 else ends[index - 1] + 1)
+    end = day.replace(day=ends[index])
+    return start, end, f"{index + 1}주차 {start:%m/%d} ~ {end:%m/%d}"
+
+
+def scrape_closing_reviews(page, closing_dates):
+    """Read requested historical weeks from the headquarters dashboard in one session."""
+    targets = {date.fromisoformat(value) for value in closing_dates}
+    if not targets:
+        return []
+    today = datetime.now(KST).date()
+    start, end, heading = closing_week(today)
+    if any(closing_week(day)[1] != day or day >= start for day in targets):
+        raise ValueError("이미 끝난 마감 주차만 확인할 수 있습니다.")
+    open_page(page, "/myofficePlus/os/2/main/osMain")
+    heading_text = "expected => document.querySelector('#weekTxt')?.innerText.trim().replace(/\\s+/g, ' ') === expected"
+    page.wait_for_function(heading_text, arg=heading, timeout=15000)
+    reviews = []
+    while targets:
+        start, end, heading = closing_week(start - timedelta(days=1))
+        page.locator('#weekTxt img[src$="week_pre.png"]').click(timeout=10000)
+        page.wait_for_function(heading_text, arg=heading, timeout=15000)
+        if end not in targets:
+            continue
+        # The dated update line is replaced along with the historical values. It also disambiguates years.
+        page.get_by_text(re.compile(r"최종업데이트\s*:\s*" + end.isoformat())).wait_for(timeout=15000)
+        soup = BeautifulSoup(page.content(), "html.parser")
+        def rank(selector, label):
+            node = soup.select_one(selector)
+            value = node.get_text(" ", strip=True).removeprefix(label).strip() if node else ""
+            if not re.fullmatch(r"[A-Z]{1,5}|회원", value):
+                raise ValueError(f"{heading} {label}을 확인하지 못했습니다.")
+            return value
+
+        def lines(label):
+            cell = soup.find(lambda el: el.name in ("th", "td") and el.get_text(strip=True) == label)
+            row = cell.find_parent("tr") if cell else None
+            values = row.find_all("td") if row else []
+            text = values[-1].get_text(" ", strip=True) if values else ""
+            match = re.fullmatch(r"\s*\(?\s*([\d,]+)(?:\s*/\s*[\d,]+)?\s*\)?\s*", text)
+            if not match:
+                raise ValueError(f"{heading} {label}을 확인하지 못했습니다.")
+            return int(match[1].replace(",", ""))
+
+        reviews.append({"closingDate": end.isoformat(), "checkedAt": datetime.now(KST).isoformat(),
+                        "rank": rank("#topRankNewNameInfo", "현재직급"),
+                        "certified": rank("#topRankMaxNameInfo", "인증직급"),
+                        "totalLines": lines("총회선"), "realLines": lines("실회선")})
+        targets.remove(end)
+    return reviews
 
 
 def scrape_main_stats(page):
@@ -999,7 +1058,7 @@ def run_closings(year, month, rounds=(1, 2, 3, 4), depth=10):
             browser.close()
 
 
-def scrape_combined_json(page):
+def scrape_combined_json(page, closing_dates=()):
     """
     계보도 + NV 통합 JSON 생성
     NV 계보도 시뮬레이터의 '계보+NV 통합 JSON' 버튼으로 바로 불러올 수 있는 형식
@@ -1078,6 +1137,8 @@ def scrape_combined_json(page):
         'consumerByMember': consumer_by_member,
     }
 
+    if closing_dates:
+        combined["closingReviews"] = scrape_closing_reviews(page, closing_dates)
     save_json("combined_latest.json", combined)
     print(f"\n✅ 통합 JSON 생성 완료")
     print(f"   계보: {len(rstLst)}명 / NV 데이터: {len(members)}명 / 소비자회선: {combined['consumerSummary']['총회선']}개")
@@ -1086,14 +1147,14 @@ def scrape_combined_json(page):
 
 
 @collection_activity
-def run_combined():
+def run_combined(closing_dates=()):
     """계보+NV 통합 JSON 즉시 생성"""
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
         page = browser.new_page()
         try:
             login(page)
-            scrape_combined_json(page)
+            scrape_combined_json(page, closing_dates)
         except Exception as e:
             print(f"❌ 오류: {e}")
             import traceback; traceback.print_exc()
