@@ -28,6 +28,7 @@ const migration = name => readFileSync(join(__dirname, "../migrations", name + "
       select $1,'a',label,enabled,'00:00',now()-interval '4 days',now()-interval '4 days'
       from (values ('evening',true),('paused',false)) f(label,enabled)`, [owner]);
     await db.exec(migration("20261212043828_recover_collection_schedule_slots"));
+    await db.exec(migration("20261212051055_previous_week_morning_review"));
     assert.equal(await enqueue(),1);
     assert.equal(await enqueue(),0);
     let [job] = await rows("select * from nrc_sync_jobs");
@@ -56,6 +57,31 @@ const migration = name => readFileSync(join(__dirname, "../migrations", name + "
       nrc_schedule_matches('weekly',1::smallint,'{}','2026-12-14') as monday,
       nrc_schedule_matches('monthly',null,array[1,9,16,24]::smallint[],'2026-12-15') as other`);
     assert.deepEqual(calendar,{leap:true,monday:true,other:false});
+    await db.exec("update nrc_sync_schedules set enabled=false");
+    await db.query(`insert into nrc_sync_schedules(owner_id,source_account_id,label,run_time,frequency,month_days,verify_previous_week)
+      values($1,'a','review','09:00','monthly','{1,9,16,24}',true)`,[owner]);
+    await db.exec("update nrc_sync_schedules set active_since=now()-interval '36 days' where verify_previous_week");
+    assert.equal(await enqueue(),1);
+    const [waiting] = await rows("select * from nrc_sync_jobs where status='QUEUED'");
+    assert(waiting.scheduled_slots.length>=4);
+    assert(waiting.scheduled_slots.every(slot => slot.closing_date && new Date(slot.at).getUTCHours()===0));
+    assert.equal((await rows("select id from claim_cloud_sync_job($1)",[worker])).length,0);
+    assert.equal((await rows("select id from claim_nrc_sync_job($1)",[pc])).length,0);
+    await db.query("update nrc_sync_devices set collector_version='20261212-closing-1' where id=$1",[pc]);
+    assert.equal((await rows("select id from claim_cloud_sync_job($1)",[worker]))[0].id,waiting.id);
+    await rows("select start_pc_sync_job($1,$2,$3)",[owner,pc,waiting.id]);
+    const [leased] = await rows("select pc_job_closing_dates($1,$2)::text[] as dates",[pc,waiting.id]);
+    assert.equal(leased.dates.length,waiting.scheduled_slots.length);
+    const complete = data => rows("select complete_pc_sync_job($1,$2,$3,$4::jsonb,'')",[owner,pc,waiting.id,JSON.stringify(data)]);
+    const reviewed = {...payload,rstLst:[{userId:"12345"}],closingReviews:leased.dates.map(closingDate=>({
+      closingDate,checkedAt:new Date().toISOString(),rank:"RD",certified:"DD",realLines:6,totalLines:6}))};
+    await assert.rejects(complete({...reviewed,closingReviews:[]}));
+    assert.equal((await rows("select status from nrc_sync_jobs where id=$1",[waiting.id]))[0].status,"RUNNING");
+    await complete(reviewed);
+    await complete(reviewed);
+    const saved = await rows("select rank_name,certified_rank,real_lines from nrc_closing_reviews");
+    assert.equal(saved.length,leased.dates.length);
+    assert(saved.every(r=>r.rank_name==="RD" && r.certified_rank==="DD" && r.real_lines===6));
     console.log("Passed missed slots, merged waiting job, paused schedule, idempotent polling, actual snapshot time, calendar and next run");
   } finally { await db.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1;});
