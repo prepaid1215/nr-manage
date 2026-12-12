@@ -1,17 +1,14 @@
 {
-  "sha256": "8c6ed57e8b59d14ea0fd5a380ae8ea570db573c0ffd3431b7bcc5127344c69b8",
-  "release": 2026121201,
-  "collectorVersion": "20261212-closing-1",
-  "bytes": 58027839,
+  "sha256": "81d519f1b1996bbf24e439d69b7fbc33f2f8bd21749262068a5c4ccb2a6560fb",
+  "bytes": 58028015,
+  "release": 2026121202,
+  "collectorVersion": "20261212-closing-2",
   "scanner": "Microsoft Defender Antivirus",
   "scanType": "CustomScan",
-  "scanCompletedAt": "2026-12-12T14:16:14+09:00",
+  "scanCompletedAt": "2026-12-12T14:37:51+09:00",
+  "candidateDetections": 0,
   "engineVersion": "1.1.26110.6",
   "signatureVersion": "1.465.51.0",
   "signatureLastUpdated": "2026-12-12T00:55:54+09:00",
-  "candidateDetections": 0,
-  "scanEvents": "Operational events 1000 and 1001. MpCmdRun reported no threats for the candidate; SHA-256 checked before publication.",
-  "pythonTestsPassed": 103,
-  "databaseIntegration": "Isolated PostgreSQL queue, mixed collector versions, completion and idempotency; production migration applied.",
-  "browserTest": "Asynchronous week selection and December-to-January rollover in Chromium"
+  "pythonTestsPassed": 103
 }

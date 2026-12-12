@@ -251,12 +251,15 @@ def scrape_closing_reviews(page, closing_dates):
     reviews = []
     while targets:
         start, end, heading = closing_week(start - timedelta(days=1))
+        page.wait_for_load_state("networkidle", timeout=20000)
         page.locator('#weekTxt img[src$="week_pre.png"]').click(timeout=10000)
         page.wait_for_function(heading_text, arg=heading, timeout=15000)
         if end not in targets:
             continue
         # The dated update line is replaced along with the historical values. It also disambiguates years.
         page.get_by_text(re.compile(r"최종업데이트\s*:\s*" + end.isoformat())).wait_for(timeout=15000)
+        # NRC updates the date before its separate rank request has finished.
+        page.wait_for_load_state("networkidle", timeout=20000)
         soup = BeautifulSoup(page.content(), "html.parser")
         def rank(selector, label):
             node = soup.select_one(selector)
