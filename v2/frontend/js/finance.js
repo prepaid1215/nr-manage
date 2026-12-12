@@ -1,4 +1,4 @@
-import { ranks, estimateSales, estimateRank } from "./closing-allowance.js?v=20261212-6";
+import { ranks, estimateSales, estimateRank, rdSalesNvLimit } from "./closing-allowance.js?v=20261212-8";
 import { supabase } from "./supabase.js?v=20260829-34";
 import { localDate } from "./date.js?v=20260829-25";
 import { friendlyError } from "./errors.js?v=20260830-1";
@@ -457,12 +457,13 @@ export async function commissionPage(root, me) {
     const supported = activeYear*100+activeMonth >= 202610;
     const amounts = supported ? [estimateSales(rank, review?.certified_rank, nv), estimateRank(rank,get(node,"type").value)] : [null,null];
     const missingSales = nv == null ? "마감 실적과 인정 본인 NV 필요" : !rank ? "마감 직급 필요" : nv < 60000 && !review?.certified_rank ? "인증직급 확인 필요" : "해당 직급·실적의 지급 구간 확인 필요";
+    const salesNote = rank === "RD" && nv > rdSalesNvLimit ? "예상 · RD 상한 400만 NV 적용" : "예상";
     const reason = [missingSales, rank ? "신규 승급·유지 구분 필요" : "마감 직급 필요"];
     amountKeys.forEach((key,index)=>{
       const input = get(node,key);
       if (!input.dataset.manual) input.value = amounts[index] ?? "";
       node.querySelector(`[data-amount-source="${key}"]`).textContent = input.dataset.manual
-        ? "명세·직접 입력" : amounts[index] != null ? "예상" : supported ? reason[index] : "해당 월 명세 확인 필요";
+        ? "명세·직접 입력" : amounts[index] != null ? (key === "sales" ? salesNote : "예상") : supported ? reason[index] : "해당 월 명세 확인 필요";
     });
     node.querySelector("[data-summary-rank]").textContent = rank || "직급 미확인";
     const values = amountKeys.map(k => value(node,k));
