@@ -286,6 +286,40 @@ def scrape_closing_reviews(page, closing_dates):
     return reviews
 
 
+def add_closing_sub_ranks(page, reviews, genealogy):
+    """Resolve the dated headquarters period before reading each subcode's rank."""
+    root = genealogy[0]
+    root_id = str(root["userId"])
+    by_id = {str(row["userId"]): row for row in genealogy}
+    subs = []
+    for offset in (1, 2):
+        row = by_id.get(str(int(root_id) + offset))
+        if row and row.get("userName") == root.get("userName") and root.get("userName"):
+            subs.append(row)
+    for review in reviews:
+        review["subRanks"] = []
+        if not subs:
+            continue
+        end = date.fromisoformat(review["closingDate"])
+        round_no = 1 + sum(end.day > day for day in (8, 15, 23))
+        period, = get_closing_periods(page, end.year, end.month, (round_no,))
+        ctx = read_search_context(page)
+        if ctx.get("myUserId") != root_id or not period["payDate"]:
+            raise ValueError("전회차 하위마감매출의 본인 회원번호 또는 마감차수를 확인하지 못했습니다.")
+        ctx["payDate"] = period["payDate"]
+        for row in subs:
+            code = str(row["userId"])
+            sales = fetch_member_sales(page, ctx, code, RANK_NAME_TO_CD.get(row["rankName"], "25"), row["userName"])
+            member = str(sales["memberNo"]).strip()
+            if member not in (code, "*" + code[1:]) or not all(
+                re.fullmatch(r"[A-Z]{1,5}|회원", sales[key] or "") for key in ("rankNewName", "rankMaxName")
+            ):
+                raise ValueError(f"{period['label']} 서브 회원번호 또는 직급을 확인하지 못했습니다.")
+            review["subRanks"].append({
+                "memberNo": code, "rank": sales["rankNewName"], "certified": sales["rankMaxName"],
+            })
+
+
 def scrape_main_stats(page):
     """메인 페이지의 실적 요약 (대실적, 소실적, 소비자 현황 총계)"""
     print("📊 메인 실적 요약 수집 중...")
@@ -1142,6 +1176,7 @@ def scrape_combined_json(page, closing_dates=()):
 
     if closing_dates:
         combined["closingReviews"] = scrape_closing_reviews(page, closing_dates)
+        add_closing_sub_ranks(page, combined["closingReviews"], rstLst)
     save_json("combined_latest.json", combined)
     print(f"\n✅ 통합 JSON 생성 완료")
     print(f"   계보: {len(rstLst)}명 / NV 데이터: {len(members)}명 / 소비자회선: {combined['consumerSummary']['총회선']}개")

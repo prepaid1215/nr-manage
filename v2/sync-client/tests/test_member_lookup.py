@@ -47,6 +47,30 @@ class LookupTests(unittest.TestCase):
         with mock.patch.object(scraper, "open_page"), mock.patch.object(scraper, "_post_json", side_effect=post):
             return scraper.lookup_member_sales(FakePage(), "김정경")
 
+    def test_closing_sub_ranks_read_requested_round_and_exact_codes(self):
+        genealogy = popup_rows()["rstLst"]
+        reviews = [{"closingDate": "2026-12-08"}]
+        ctx = {"myUserId": genealogy[0]["userId"], "myRankCd":"25", "payDate":"20261215"}
+        def post(page, path, form):
+            self.assertEqual(form["payDate"], "20261208")
+            self.assertEqual(form["selectEndCnt"], "20261208")
+            return sales_for(form["schUserId"])
+        with mock.patch.object(scraper, "get_closing_periods", return_value=[{"payDate":"20261208"}]) as periods, \
+             mock.patch.object(scraper, "read_search_context", return_value=ctx), \
+             mock.patch.object(scraper, "_post_json", side_effect=post):
+            scraper.add_closing_sub_ranks(None,reviews,genealogy)
+        periods.assert_called_once_with(None,2026,12,(1,))
+        self.assertEqual(reviews[0]["subRanks"], [
+            {"memberNo":code,"rank":"GD","certified":"GD"} for code in ("2913196","2913197")])
+
+    def test_closing_sub_ranks_reject_mismatched_member(self):
+        genealogy = popup_rows()["rstLst"]
+        with mock.patch.object(scraper, "get_closing_periods", return_value=[{"payDate":"20261208","label":"1차"}]), \
+             mock.patch.object(scraper, "read_search_context", return_value={"myUserId":"2913195"}), \
+             mock.patch.object(scraper, "fetch_member_sales", return_value={"memberNo":"*913195","rankNewName":"RD","rankMaxName":"DD"}):
+            with self.assertRaises(ValueError):
+                scraper.add_closing_sub_ranks(None,[{"closingDate":"2026-12-08"}],genealogy)
+
     def test_search_request_uses_my_id_and_name(self):
         calls = []
 

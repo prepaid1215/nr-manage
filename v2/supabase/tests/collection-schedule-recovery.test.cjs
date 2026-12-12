@@ -29,6 +29,7 @@ const migration = name => readFileSync(join(__dirname, "../migrations", name + "
       from (values ('evening',true),('paused',false)) f(label,enabled)`, [owner]);
     await db.exec(migration("20261212043828_recover_collection_schedule_slots"));
     await db.exec(migration("20261212051055_previous_week_morning_review"));
+    await db.exec(migration("20261212070500_closing_sub_ranks"));
     assert.equal(await enqueue(),1);
     assert.equal(await enqueue(),0);
     let [job] = await rows("select * from nrc_sync_jobs");
@@ -68,18 +69,22 @@ const migration = name => readFileSync(join(__dirname, "../migrations", name + "
     assert.equal((await rows("select id from claim_cloud_sync_job($1)",[worker])).length,0);
     assert.equal((await rows("select id from claim_nrc_sync_job($1)",[pc])).length,0);
     await db.query("update nrc_sync_devices set collector_version='20261212-closing-1' where id=$1",[pc]);
+    assert.equal((await rows("select id from claim_cloud_sync_job($1)",[worker])).length,0);
+    await db.query("update nrc_sync_devices set collector_version='20261212-closing-3' where id=$1",[pc]);
     assert.equal((await rows("select id from claim_cloud_sync_job($1)",[worker]))[0].id,waiting.id);
     await rows("select start_pc_sync_job($1,$2,$3)",[owner,pc,waiting.id]);
     const [leased] = await rows("select pc_job_closing_dates($1,$2)::text[] as dates",[pc,waiting.id]);
     assert.equal(leased.dates.length,waiting.scheduled_slots.length);
     const complete = data => rows("select complete_pc_sync_job($1,$2,$3,$4::jsonb,'')",[owner,pc,waiting.id,JSON.stringify(data)]);
     const reviewed = {...payload,rstLst:[{userId:"12345"}],closingReviews:leased.dates.map(closingDate=>({
-      closingDate,checkedAt:new Date().toISOString(),rank:"RD",certified:"DD",realLines:6,totalLines:6}))};
+      closingDate,checkedAt:new Date().toISOString(),rank:"RD",certified:"DD",realLines:6,totalLines:6,subRanks:[{memberNo:"12346",rank:"GD",certified:"RD"},{memberNo:"12347",rank:"DT",certified:"GD"}]}))};
     await assert.rejects(complete({...reviewed,closingReviews:[]}));
     assert.equal((await rows("select status from nrc_sync_jobs where id=$1",[waiting.id]))[0].status,"RUNNING");
+    await assert.rejects(complete({...reviewed,closingReviews:reviewed.closingReviews.map(r=>({...r,subRanks:[{memberNo:"12345",rank:"ED",certified:"ED"}]}))}));
     await complete(reviewed);
     await complete(reviewed);
-    const saved = await rows("select rank_name,certified_rank,real_lines from nrc_closing_reviews");
+    const saved = await rows("select rank_name,certified_rank,real_lines,sub_ranks from nrc_closing_reviews");
+    assert.deepEqual(saved[0].sub_ranks,reviewed.closingReviews[0].subRanks);
     assert.equal(saved.length,leased.dates.length);
     assert(saved.every(r=>r.rank_name==="RD" && r.certified_rank==="DD" && r.real_lines===6));
     console.log("Passed missed slots, merged waiting job, paused schedule, idempotent polling, actual snapshot time, calendar and next run");
