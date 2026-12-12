@@ -402,7 +402,30 @@ export async function closingPage(root, me) {
   await load();
 }
 export async function commissionPage(root, me) {
-  root.innerHTML = `<section class="card"><div class="section-head"><div><h2>수당 관리</h2><p class="help">본·서브1·서브2의 마감 실적으로 예상합니다. DT·GD 승급 매출은 본인 인정 NV에서 제외하세요. 지급 구간이나 승급 여부를 확인할 수 없는 칸에는 명세 금액을 입력하세요.</p></div><div class="period-pick"><input id="commYear" type="number" value="${yearNow}"><select id="commMonth">${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}" ${i + 1 === monthNow ? "selected" : ""}>${i + 1}월</option>`).join("")}</select></div></div></section><form id="commForm"><fieldset class="card finance-rounds" style="min-width:0"><legend>차수별 예상 수당</legend>${[1,2,3,4].map(round=>`<article data-commission-card="${round}"><h2>${round}차</h2>${codeNames.map((name,i)=>`<details data-commission-code="${i}" ${i===0?"open":""}><summary>${name}</summary><small class="help"></small><label>마감 현재직급<select name="rank"><option value="">미확인</option>${ranks.map(r=>`<option>${r}</option>`).join("")}</select></label><label>직급 구분<select name="type"><option value="">선택</option><option value="new">신규 승급</option><option value="keep">유지</option></select></label><label>소실적에 인정되는 본인 NV<input name="own" type="number" min="0"></label><label>매출장려금(원) <small data-amount-source="sales"></small><input name="sales" type="number" min="0" placeholder="확인 필요"></label><label>직급장려금(원) <small data-amount-source="rankBonus"></small><input name="rankBonus" type="number" min="0" placeholder="확인 필요"></label></details>`).join("")}<output></output></article>`).join("")}</fieldset><div class="finance-total"><span>수입/월</span><b id="commTotal">0원</b></div><button class="primary" type="submit">이 달 저장</button><div id="commError" class="error"></div></form><section class="card"><h2>연간 수당 요약</h2><div id="commAnnual" class="annual-table-wrap"></div></section>`;
+  const rounds = [1, 2, 3, 4];
+  function codeDetail(name, index) {
+    return `<details class="comm-code" data-commission-code="${index}">
+      <summary><strong>${name}</strong><span data-summary-rank></span><b data-code-total></b></summary>
+      <div class="comm-fields">
+        <p class="help" data-code-source></p>
+        <label>마감 현재직급<select name="rank"><option value="">미확인</option>${ranks.map(r=>`<option>${r}</option>`).join("")}</select></label>
+        <label>직급 구분<select name="type"><option value="">선택</option><option value="new">신규 승급</option><option value="keep">유지</option></select></label>
+        <label>인정 본인 NV<input name="own" type="number" min="0" aria-description="DT·GD 승급 매출 제외"></label>
+        <label>매출장려금(원)<input name="sales" type="number" min="0" placeholder="확인 필요"><small data-amount-source="sales"></small></label>
+        <label>직급장려금(원)<input name="rankBonus" type="number" min="0" placeholder="확인 필요"><small data-amount-source="rankBonus"></small></label>
+      </div></details>`;
+  }
+  root.innerHTML = `<div id="commissionView">
+    <section class="card comm-head">
+      <h2>수당 관리</h2><div class="comm-period"><input id="commYear" aria-label="조회 연도" type="number" value="${yearNow}"><select id="commMonth" aria-label="조회 월">${Array.from({length:12},(_,i)=>`<option value="${i+1}" ${i+1===monthNow?"selected":""}>${i+1}월</option>`).join("")}</select></div>
+      <div class="comm-month-total"><span>월 예상 수당</span><b id="commTotal">조회 중</b><small id="commCoverage"></small></div>
+    </section>
+    <form id="commForm"><fieldset disabled class="card comm-editor" aria-label="차수별 예상 수당">
+      <div class="comm-round-nav" role="group" aria-label="조회 차수">${rounds.map(r=>`<button type="button" data-round-pick="${r}" aria-controls="commRound${r}" aria-pressed="${r===1}"><strong>${r}차</strong><span>조회 중</span></button>`).join("")}</div>
+      ${rounds.map(r=>`<article id="commRound${r}" data-commission-card="${r}" ${r===1?"":"hidden"}>
+        <div class="comm-round-head"><h2>${r}차 수당</h2><output></output></div>${codeNames.map(codeDetail).join("")}</article>`).join("")}
+      </fieldset><div id="commError" class="error" role="status"></div><button class="primary" type="submit" disabled>이 달 저장</button>
+    </form><section class="card comm-annual"><h2>연간 수당 요약 · 저장분</h2><div id="commAnnual" class="annual-table-wrap"></div></section></div>`;
   const amountKeys = ["sales","rankBonus"];
   const cards = [...root.querySelectorAll("[data-commission-card]")];
   const form = root.querySelector("#commForm"), save = form.querySelector("button[type=submit]");
@@ -411,32 +434,66 @@ export async function commissionPage(root, me) {
   const value = (node,key) => get(node,key).value === "" ? null : Number(get(node,key).value);
   const parts = card => [...card.querySelectorAll("[data-commission-code]")];
   const savedFor = round => savedRows.find(r=>r.month===activeMonth && r.round===round);
+  const picks = [...form.querySelectorAll("[data-round-pick]")];
+  function showRound(round) {
+    cards.forEach(card => { card.hidden = card.dataset.commissionCard !== round; });
+    picks.forEach(button => button.setAttribute("aria-pressed", String(button.dataset.roundPick === round)));
+  }
+  picks.forEach(button => { button.onclick = () => showRound(button.dataset.roundPick); });
+  form.addEventListener("invalid", event => {
+    const detail = event.target.closest("details");
+    if (detail) {
+      showRound(detail.closest("article").dataset.commissionCard);
+      detail.open = true;
+    }
+  }, true);
   function calculate(node) {
     const round = Number(node.closest("article").dataset.commissionCard), i = Number(node.dataset.commissionCode);
     const {review, metric} = sources(round,i);
     const rank = get(node,"rank").value, own = value(node,"own");
     const nv = metric?.min_pv != null && own != null ? Number(metric.min_pv)+own : null;
+    const type = get(node,"type");
+    if (!type.dataset.manual) type.value = rank && ranks.indexOf(review?.certified_rank)>ranks.indexOf(rank) ? "keep" : "";
     const supported = activeYear*100+activeMonth >= 202610;
     const amounts = supported ? [estimateSales(rank, review?.certified_rank, nv), estimateRank(rank,get(node,"type").value)] : [null,null];
+    const missingSales = nv == null ? "마감 실적과 인정 본인 NV 필요" : !rank ? "마감 직급 필요" : nv < 60000 && !review?.certified_rank ? "인증직급 확인 필요" : "해당 직급·실적의 지급 구간 확인 필요";
+    const reason = [missingSales, rank ? "신규 승급·유지 구분 필요" : "마감 직급 필요"];
     amountKeys.forEach((key,index)=>{
       const input = get(node,key);
       if (!input.dataset.manual) input.value = amounts[index] ?? "";
       node.querySelector(`[data-amount-source="${key}"]`).textContent = input.dataset.manual
-        ? "명세·직접 입력" : amounts[index] == null ? "확인 필요" : "예상";
+        ? "명세·직접 입력" : amounts[index] != null ? "예상" : supported ? reason[index] : "해당 월 명세 확인 필요";
     });
+    node.querySelector("[data-summary-rank]").textContent = rank || "직급 미확인";
+    const values = amountKeys.map(k => value(node,k));
+    const total = values.reduce((sum,v) => sum + (v ?? 0),0);
+    const hasSource = !!(metric || review || rank || own != null || values.some(v => v != null));
+    node.dataset.hasSource = String(hasSource);
+    node.querySelector("[data-code-total]").textContent = values.every(v=>v!=null) ? fmt(total)+"원"
+      : total ? fmt(total)+"원 · 일부" : hasSource ? "확인 필요" : "자료 대기";
   }
   function summarize() {
-    let monthly = 0;
-    cards.forEach(card=>{
-      const round = Number(card.dataset.commissionCard), old = savedFor(round);
-      const values = parts(card).flatMap(n=>amountKeys.map(k=>value(n,k)));
-      const partial = values.some(v=>v!=null), complete=values.every(v=>v!=null);
-      const legacy = old && !old.code_allowances && Number(old.amount)>0;
-      const total = legacy && !complete ? Number(old.amount) : values.reduce((a,b)=>a+(b??0),0);
-      card.querySelector("output").textContent = legacy && !complete ? `기존 저장 합계 ${fmt(total)}원` : partial ? `${complete?"차수 합계":"입력분 소계"} ${fmt(total)}원` : "자료 대기";
+    let monthly = 0, hasAmount = false, incomplete = false;
+    cards.forEach((card,index)=>{
+      const old = savedFor(Number(card.dataset.commissionCard));
+      const nodes = parts(card);
+      const values = nodes.flatMap(n=>amountKeys.map(k=>value(n,k)));
+      const complete = values.every(v=>v!=null);
+      const legacy = !complete && old && !old.code_allowances && Number(old.amount)>0;
+      const total = legacy ? Number(old.amount) : values.reduce((a,b)=>a+(b??0),0);
+      const started = legacy || nodes.some(n=>n.dataset.hasSource==="true");
+      const known = complete || total>0;
+      const amount = fmt(total)+"원";
+      const label = legacy ? "기존 저장 합계 "+amount : complete ? "차수 합계 "+amount
+        : total ? "확인분 소계 "+amount : started ? "금액 확인 필요" : "자료 대기";
+      card.querySelector("output").textContent = label;
+      picks[index].querySelector("span").textContent = known ? amount+(!legacy && !complete?" · 일부":"") : label;
       monthly += total;
+      hasAmount ||= known;
+      incomplete ||= started && !complete && !legacy;
     });
-    root.querySelector("#commTotal").textContent = fmt(monthly)+"원";
+    root.querySelector("#commTotal").textContent = hasAmount ? fmt(monthly)+"원" : incomplete ? "확인 필요" : "자료 대기";
+    root.querySelector("#commCoverage").textContent = incomplete ? "미확인 항목 있음" : "";
   }
   async function load() {
     const id=++generation;
@@ -451,6 +508,7 @@ export async function commissionPage(root, me) {
       ]);
       if (id!==generation || !form.isConnected) return;
       if (rows.error || closing.error) throw rows.error || closing.error;
+      const changedPeriod = year!==activeYear || month!==activeMonth;
       activeYear=year; activeMonth=month; savedRows=rows.data; closingRows=closing.data; sources=source;
       for (const card of cards) {
         const round=Number(card.dataset.commissionCard), old=savedFor(round);
@@ -458,11 +516,16 @@ export async function commissionPage(root, me) {
           const i=Number(node.dataset.commissionCode), data=old?.code_allowances?.[i] || {};
           const {review,metric}=sources(round,i);
           const savedRank=closingRows.find(r=>r.round===round)?.[rankFields[i]];
-          const rank=data.rank || review?.rank_name || savedRank || metric?.rank_name || "";
+          const manualRank = data.rankManual ?? !!data.rank;
+          const rank = (manualRank && data.rank) || review?.rank_name || savedRank || metric?.rank_name || data.rank || "";
+          if (manualRank) get(node,"rank").dataset.manual="1"; else delete get(node,"rank").dataset.manual;
           get(node,"rank").value=rank;
           get(node,"own").value=data.own ?? metric?.ord_pv ?? "";
-          get(node,"type").value=data.type || (ranks.indexOf(review?.certified_rank)>ranks.indexOf(rank) && rank ? "keep":"");
-          node.querySelector("small").textContent=metric ? `소실적 ${fmt(metric.min_pv)} NV · ${review?"본사 확인 직급":savedRank?"월마감 직급":"새벽 기록 직급"}` : "마감 실적 자료 대기";
+          get(node,"type").value=data.type || "";
+          if (data.typeManual ?? !!data.type) get(node,"type").dataset.manual="1"; else delete get(node,"type").dataset.manual;
+          const sourceText = manualRank ? "저장 직급" : review ? "본사 전회차 확인" : savedRank ? "월마감 직급" : metric ? "새벽 기록 · 전회차 미확인" : "";
+          node.querySelector("[data-code-source]").textContent = [metric ? `소실적 ${fmt(metric.min_pv)} NV` : "마감 실적 자료 대기", sourceText, "인정 본인 NV에서 DT·GD 승급 매출 제외"].filter(Boolean).join(" · ");
+          if (changedPeriod) node.open=false;
           amountKeys.forEach(key=>{
             const input=get(node,key);
             if (data[key]!=null && data[key+"Manual"]) input.dataset.manual="1"; else delete input.dataset.manual;
@@ -470,6 +533,10 @@ export async function commissionPage(root, me) {
           });
           calculate(node);
         }
+      }
+      if (changedPeriod) {
+        const current = cards.filter(card=>parts(card).some(n=>n.dataset.hasSource==="true") || savedFor(Number(card.dataset.commissionCard))?.amount>0).at(-1);
+        showRound(current?.dataset.commissionCard || "1");
       }
       summarize();
       root.querySelector("#commAnnual").innerHTML=annualTable(savedRows,"amount");
@@ -483,7 +550,7 @@ export async function commissionPage(root, me) {
   form.oninput = e=>{
     const node=e.target.closest("[data-commission-code]");
     if (!node) return;
-    if (amountKeys.includes(e.target.name)) {
+    if (["rank","type",...amountKeys].includes(e.target.name)) {
       if (e.target.value==="") delete e.target.dataset.manual; else e.target.dataset.manual="1";
     }
     calculate(node); summarize();
@@ -496,13 +563,13 @@ export async function commissionPage(root, me) {
     for (const card of cards) {
       const round=Number(card.dataset.commissionCard);
       const code_allowances=parts(card).map(node=>({
-        rank:get(node,"rank").value, type:get(node,"type").value, own:value(node,"own"),
+        rank:get(node,"rank").value, rankManual:!!get(node,"rank").dataset.manual, type:get(node,"type").value, typeManual:!!get(node,"type").dataset.manual, own:value(node,"own"),
         ...Object.fromEntries(amountKeys.flatMap(k=>[[k,value(node,k)],[k+"Manual",!!get(node,k).dataset.manual]]))
       }));
       const values=code_allowances.flatMap(c=>amountKeys.map(k=>c[k]));
       const old=savedFor(round);
       if (old && !old.code_allowances && old.amount>0 && values.some(v=>v==null)) continue;
-      if (values.every(v=>v==null) && !old?.code_allowances) continue;
+      if (values.every(v=>v==null) && !old?.code_allowances && !code_allowances.some(c=>c.rankManual || c.typeManual)) continue;
       rows.push({owner_id:me.id,year:activeYear,month:activeMonth,round,code_allowances,amount:values.reduce((a,b)=>a+(b??0),0),updated_at:new Date().toISOString()});
     }
     if (!rows.length) return;
