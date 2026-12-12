@@ -17,14 +17,20 @@ async function roundSources(me, year, month) {
   const codes = codeNames.map((_, i) => String(base+i));
   const dates = monthDates(`${year}-${String(month).padStart(2,"0")}`);
   const [checked, final] = await Promise.all([
-    supabase.from("nrc_closing_reviews").select("member_no,closing_date,rank_name,certified_rank,checked_at").eq("owner_id",me.id)
+    supabase.from("nrc_closing_reviews").select("member_no,closing_date,rank_name,certified_rank,checked_at,sub_ranks").eq("owner_id",me.id)
       .in("member_no",codes).gte("closing_date",dates[0]).lte("closing_date",dates.at(-1)).order("checked_at",{ascending:false}),
     supabase.from("nrc_daily_metrics").select("metric_date,user_id,rank_name,min_pv,ord_pv,snapshot_collected_at").eq("owner_id",me.id)
       .eq("record_kind","final").in("user_id",codes).gte("metric_date",dates[0]).lte("metric_date",dates.at(-1)).order("snapshot_collected_at",{ascending:false}),
   ]);
   if (checked.error || final.error) throw checked.error || final.error;
+  const verified = checked.data.flatMap(row => [
+    row, ...(row.sub_ranks || []).map(sub => ({
+      member_no: sub.memberNo, closing_date: row.closing_date, checked_at: row.checked_at,
+      rank_name: sub.rank, certified_rank: sub.certified,
+    })),
+  ]);
   return (round, i) => ({
-    review: checked.data.find(r => r.member_no===codes[i] && closingRound(r.closing_date)===round),
+    review: verified.find(r => r.member_no===codes[i] && closingRound(r.closing_date)===round),
     metric: final.data.find(r => r.user_id===codes[i] && closingRound(r.metric_date)===round),
   });
 }

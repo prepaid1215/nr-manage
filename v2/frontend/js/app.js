@@ -16,7 +16,7 @@ import {
   checklistPage,
 } from "./checklist.js?v=20260906-31";
 import { educationPage, educationGo, eduSubHtml } from "./education.js?v=20261128-3";
-import { closingPage, commissionPage } from "./finance.js?v=20261212-8";
+import { closingPage, commissionPage } from "./finance.js?v=20261212-9";
 import { performancePage } from "./performance.js?v=20261128-1";
 import { manualClosePage } from "./manual-close.js?v=20261130-3";
 import { customTreePage } from "./custom-tree.js?v=20261128-1";
@@ -1147,7 +1147,7 @@ async function organizationDashboard(targetOwner) {
 }
 const LOCAL_SYNC = "http://127.0.0.1:5050";
 const SYNC_DOWNLOAD =
-  "https://raw.githubusercontent.com/prepaid1215/nr-manage/27f5fc6ec584e5a78323c9cdfb932c89fb7062f3/v2/sync-client/installer/NRCSync.exe";
+  "https://raw.githubusercontent.com/prepaid1215/nr-manage/b988045342248b65d224a023bb44ad41566d942e/v2/sync-client/installer/NRCSync.exe";
 const CLOUD_SYNC = window.nrcTestConfig?.cloudUrl ?? "https://nrc-sync-cloud-sg.onrender.com";
 function setupAdminToggle() {
   const heading = $("accountHeading");
