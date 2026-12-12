@@ -22,7 +22,7 @@ import { manualClosePage } from "./manual-close.js?v=20261130-3";
 import { customTreePage } from "./custom-tree.js?v=20261128-1";
 import { closingLabPage } from "./closing-lab.js?v=20261130-3";
 import { recordsPage } from "./records.js?v=20261212-2";
-import { scheduleTimeNote, missingRecordSchedules, scheduleKind } from "./schedule-hint.js?v=20261125-20";
+import { scheduleTimeNote, missingRecordSchedules, scheduleKind } from "./schedule-hint.js?v=20261212-3";
 import { teamPage } from "./team.js?v=20261101-10";
 import { localDate, monthRange } from "./date.js?v=20260829-25";
 import { weekAt, weekDashboard, monthDates, nextDate, kstDate } from "./records-logic.js?v=20261128-3";
@@ -1891,10 +1891,22 @@ async function loadSchedules() {
       ? data
           .map(
             (item) =>
-              `<article class="schedule-item" data-schedule="${safe(item.id)}"><div><b>${safe(item.label)}</b><small>${safe(item.source_account_id)} · ${safe(scheduleFrequencyLabel(item))} ${safe(String(item.run_time).slice(0,5))}</small><small>${item.last_enqueued_on ? `최근 요청: ${safe(item.last_enqueued_on)}` : "아직 실행 전"}</small></div><div style="display:flex;gap:8px"><button class="secondary schedule-edit" data-id="${safe(item.id)}" type="button">수정</button><button class="secondary schedule-delete" data-id="${safe(item.id)}" type="button">삭제</button></div></article>`,
+              `<article class="schedule-item" data-schedule="${safe(item.id)}">
+                <div>
+                  <b>${safe(item.label)}</b>
+                  <small>${safe(item.source_account_id)} · ${safe(scheduleFrequencyLabel(item))} ${safe(String(item.run_time).slice(0,5))}</small>
+                  <small><strong class="schedule-state" aria-live="polite"></strong> · ${item.last_enqueued_on ? `최근 요청 ${safe(item.last_enqueued_on)}` : "요청 이력 없음"}</small>
+                </div>
+                <div class="schedule-actions">
+                  <button class="secondary schedule-toggle" type="button"></button>
+                  <button class="secondary schedule-edit" data-id="${safe(item.id)}" type="button">수정</button>
+                  <button class="secondary schedule-delete" data-id="${safe(item.id)}" type="button">삭제</button>
+                </div>
+              </article>`,
           )
           .join("")
       : '<p class="help">등록된 자동수집 예약이 없습니다.</p>';
+    list.querySelectorAll("[data-schedule]").forEach((article, index) => bindScheduleToggle(article, data[index]));
     list
       .querySelectorAll(".schedule-edit")
       .forEach((button) => (button.onclick = () => startEditSchedule(button.dataset.id)));
@@ -1907,6 +1919,36 @@ async function loadSchedules() {
     list.innerHTML = "";
     $("scheduleError").textContent = friendlyError(err);
   }
+}
+function bindScheduleToggle(article, item) {
+  const button = article.querySelector(".schedule-toggle");
+  const status = article.querySelector(".schedule-state");
+  const errorBox = $("scheduleError");
+  const render = () => {
+    status.textContent = item.enabled ? "예약 켜짐" : "예약 꺼짐";
+    status.classList.toggle("enabled", item.enabled);
+    button.textContent = item.enabled ? "예약 끄기" : "예약 켜기";
+  };
+  render();
+  button.onclick = async () => {
+    button.disabled = true;
+    errorBox.textContent = "";
+    try {
+      const { data, error } = await supabase.from("nrc_sync_schedules")
+        .update({ enabled: !item.enabled, updated_at: new Date().toISOString() })
+        .eq("owner_id", me.id)
+        .eq("id", item.id)
+        .select("enabled")
+        .single();
+      if (error) throw error;
+      item.enabled = data.enabled;
+      render();
+    } catch (err) {
+      errorBox.textContent = friendlyError(err, "예약 상태를 저장하지 못했습니다.");
+    } finally {
+      button.disabled = false;
+    }
+  };
 }
 async function addSchedule(e) {
   e.preventDefault();

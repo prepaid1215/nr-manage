@@ -28,7 +28,8 @@ assert.deepEqual(missingRecordSchedules([daily], "a").map((x) => x.kind), ["clos
 assert.deepEqual(missingRecordSchedules([daily, closing], "a"), []);
 assert.equal(missingRecordSchedules([daily, closing], "b").length, 2, "다른 계정은 따로 센다");
 assert.equal(missingRecordSchedules([{ ...daily, run_time: "09:00:00" }], "a").length, 2, "저녁 구간 밖 예약은 기록용으로 안 센다");
-assert.equal(missingRecordSchedules([{ ...daily, enabled: false }], "a").length, 2, "꺼진 예약은 안 센다");
+assert.deepEqual(missingRecordSchedules([{ ...daily, enabled: false }], "a").map((x) => x.kind), ["closing"]);
+assert.deepEqual(missingRecordSchedules([{ ...daily, enabled: false }, { ...closing, enabled: false }], "a"), [], "꺼진 예약을 켜진 복사본으로 중복 생성하지 않는다");
 assert.equal(scheduleKind(daily), "daily");
 assert.equal(scheduleKind(closing), "closing");
 assert.equal(scheduleKind({ frequency: "monthly", month_days: [8, 15] }), "monthly");

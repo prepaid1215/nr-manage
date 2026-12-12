@@ -36,7 +36,7 @@ function sameClosingDays(days) {
 function hasRecordSchedule(existing, accountId, spec) {
   const rule = SCHEDULE_WINDOWS[spec.kind];
   return (existing || []).some((item) => {
-    if (item.enabled === false || item.source_account_id !== accountId) return false;
+    if (item.source_account_id !== accountId) return false;
     const time = String(item.run_time || "").slice(0, 5);
     if (time < rule.from || time > rule.to) return false;
     if (spec.kind === "daily") return item.frequency === "daily";

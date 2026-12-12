@@ -581,8 +581,13 @@ button:active{transform:translateY(1px)}button:disabled{cursor:not-allowed;opaci
 #rechargeAlertSummary[aria-pressed="true"]{border-color:var(--brand)}
 .customer-recharge-day{margin:6px 0 0;color:var(--brand);font-size:14px}
 #rcGridToggle { display: none; }
+#scheduleList .schedule-item { flex-wrap: wrap; }
+.schedule-item .schedule-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.schedule-actions button { width: auto; margin: 0; padding: 10px 12px; white-space: nowrap; }
+.schedule-state.enabled { color: var(--success); }
 
 @media (max-width: 720px) {
+  .schedule-actions button { min-height: 44px; }
   #rcGridToggle {
     display: flex;
     align-items: center;
