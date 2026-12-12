@@ -6,6 +6,7 @@ export const SCHEDULE_WINDOWS = {
 };
 
 export function scheduleTimeNote(frequency, time) {
+  if (frequency === "review") return { text: "마감 다음 날 오전 9시에 본사 전회차의 직급·회선을 확인합니다.", warn: false };
   const rule = SCHEDULE_WINDOWS[frequency];
   if (!time) return { text: "", warn: false };
   if (!rule) {
@@ -26,6 +27,7 @@ export function scheduleTimeNote(frequency, time) {
 export const RECORD_SCHEDULE_DEFAULTS = [
   { kind: "daily", label: "일일 기록 22시", run_time: "22:00", frequency: "daily", weekday: null, month_days: [] },
   { kind: "closing", label: "마감일 00:10", run_time: "00:10", frequency: "monthly", weekday: null, month_days: [1, 9, 16, 24] },
+  { kind: "review", label: "본사 전회차 확인 09시", run_time: "09:00", frequency: "monthly", weekday: null, month_days: [1, 9, 16, 24] },
 ];
 
 function sameClosingDays(days) {
@@ -37,6 +39,8 @@ function hasRecordSchedule(existing, accountId, spec) {
   const rule = SCHEDULE_WINDOWS[spec.kind];
   return (existing || []).some((item) => {
     if (item.source_account_id !== accountId) return false;
+    if (spec.kind === "review") return item.verify_previous_week === true;
+    if (item.verify_previous_week) return false;
     const time = String(item.run_time || "").slice(0, 5);
     if (time < rule.from || time > rule.to) return false;
     if (spec.kind === "daily") return item.frequency === "daily";
@@ -50,6 +54,7 @@ export function missingRecordSchedules(existing, accountId) {
 
 // 저장된 예약이 안내 규칙의 어느 종류(daily/closing/그 밖)인지 알려 준다.
 export function scheduleKind(item) {
+  if (item.verify_previous_week) return "review";
   if (item.frequency === "monthly" && sameClosingDays(item.month_days)) return "closing";
   return item.frequency;
 }
