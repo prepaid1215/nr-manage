@@ -1,0 +1,61 @@
+// Uses an isolated PGlite instance. Pass the directory containing @electric-sql/pglite.
+const assert = require("node:assert/strict");
+const { createRequire } = require("node:module");
+const { readFileSync } = require("node:fs");
+const { join, resolve } = require("node:path");
+const { PGlite } = createRequire(resolve(process.argv[2], "package.json"))("@electric-sql/pglite");
+const migration = name => readFileSync(join(__dirname, "../migrations", name + ".sql"), "utf8");
+
+(async () => {
+  const db = new PGlite();
+  const owner = "11111111-1111-4111-8111-111111111111";
+  const pc = "22222222-2222-4222-8222-222222222222";
+  const rows = async (sql, params = []) => (await db.query(sql, params)).rows;
+  const enqueue = async () => (await rows("select enqueue_due_cloud_schedules() as n"))[0].n;
+  try {
+    await db.exec(`create role anon; create role authenticated; create role service_role bypassrls; create schema auth;
+      create function auth.role() returns text language sql as $$select 'service_role'::text$$;
+      create function auth.uid() returns uuid language sql as $$select '${owner}'::uuid$$;
+      create table profiles(id uuid primary key); create table app_admins(user_id uuid primary key);`);
+    for (const name of ["005_local_sync_snapshots","013_multi_pc_sync_queue","014_cloud_sync","015_multi_cloud_credentials",
+      "031_schedule_frequency","20261108083355_pc_registration_and_preferred_collection","20261211120000_retry_failed_pc_jobs"]) {
+      await db.exec(migration(name));
+    }
+    await db.query("insert into profiles values ($1)", [owner]);
+    await db.query("insert into nrc_sync_devices(id,owner_id,device_name,source_account_id,status) values ($1,$2,'PC','a','OFFLINE')", [pc, owner]);
+    await db.query("insert into nrc_cloud_credentials(owner_id,source_account_id,encrypted_credentials) values ($1,'a','fixture')", [owner]);
+    await db.query(`insert into nrc_sync_schedules(owner_id,source_account_id,label,enabled,run_time,created_at,updated_at)
+      select $1,'a',label,enabled,'00:00',now()-interval '4 days',now()-interval '4 days'
+      from (values ('evening',true),('paused',false)) f(label,enabled)`, [owner]);
+    await db.exec(migration("20261212043828_recover_collection_schedule_slots"));
+    assert.equal(await enqueue(),1);
+    assert.equal(await enqueue(),0);
+    let [job] = await rows("select * from nrc_sync_jobs");
+    assert.equal(job.scheduled_slots.length,4);
+    assert(job.scheduled_slots.every(s => s.label === "evening"));
+    assert.equal(new Set(job.scheduled_slots.map(s => s.at)).size,4);
+    assert.equal(job.status,"QUEUED");
+    assert.equal((await rows("select enqueue_due_nrc_sync_schedules($1) as n",[pc]))[0].n,0);
+    await db.exec("update nrc_sync_schedules set enabled=true where label='paused'");
+    assert.equal(await enqueue(),0, "reenabling must not replay paused slots");
+    await db.exec(`update nrc_sync_schedules set active_since=now()-interval '2 days' where label='paused'`);
+    assert.equal(await enqueue(),0, "an existing waiting job absorbs additional due slots");
+    [job] = await rows("select * from nrc_sync_jobs");
+    assert.equal(job.scheduled_slots.length,6);
+    assert.equal((await rows("select count(distinct last_job_id)::int as n from nrc_sync_schedules"))[0].n,1);
+    const worker = "pc-pool:" + owner + ":" + pc;
+    assert.equal((await rows("select id from claim_cloud_sync_job($1)",[worker]))[0].id,job.id);
+    await rows("select start_pc_sync_job($1,$2,$3)",[owner,pc,job.id]);
+    const actual = new Date().toISOString();
+    const payload = {sourceAccountId:"a",collectorVersion:"fixture",members:[],collectedAt:actual};
+    await rows("select complete_pc_sync_job($1,$2,$3,$4::jsonb,'')",[owner,pc,job.id,JSON.stringify(payload)]);
+    assert.equal((await rows("select collected_at from nrc_sync_snapshots"))[0].collected_at.toISOString(),actual);
+    assert.equal((await rows("select status from nrc_sync_jobs"))[0].status,"SUCCESS");
+    assert((await rows("select nrc_next_run(s)>now() as future from nrc_sync_schedules s")).every(s=>s.future));
+    const [calendar] = await rows(`select nrc_schedule_matches('monthly',null,array[-1]::smallint[],'2028-02-29') as leap,
+      nrc_schedule_matches('weekly',1::smallint,'{}','2026-12-14') as monday,
+      nrc_schedule_matches('monthly',null,array[1,9,16,24]::smallint[],'2026-12-15') as other`);
+    assert.deepEqual(calendar,{leap:true,monday:true,other:false});
+    console.log("Passed missed slots, merged waiting job, paused schedule, idempotent polling, actual snapshot time, calendar and next run");
+  } finally { await db.close(); }
+})().catch(error=>{console.error(error);process.exitCode=1;});
