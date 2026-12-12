@@ -1,0 +1,18 @@
+import assert from "node:assert/strict";
+import { estimateRank, estimateSales } from "../js/closing-allowance.js";
+assert.equal(estimateSales("RD","DD",3216408+12150),322855);
+assert.equal(estimateSales("GD",null,204930+16848),11088);
+assert.equal(estimateSales("GD","GD",59999),0);
+assert.equal(estimateSales("GD",null,59999),null);
+assert.equal(estimateSales("GD","GD",60000),3000);
+assert.equal(estimateSales("GD","GD",400000),32000);
+assert.equal(estimateSales("GD","GD",800000),80000);
+assert.equal(estimateSales("DT","DT",800000),48000);
+assert.equal(estimateSales("RD","DD",4500000),null);
+assert.equal(estimateSales("DD","DD",75000000),3500000);
+assert.equal(estimateSales("CDD","CDD",400000000),10000000);
+assert.equal(estimateRank("RD","new"),200000);
+assert.equal(estimateRank("RD","keep"),230000);
+assert.equal(estimateRank("RD",""),null);
+assert.equal(estimateRank("GD",""),0);
+console.log("Closing allowance tests passed.");
