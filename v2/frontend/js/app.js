@@ -21,7 +21,7 @@ import { performancePage } from "./performance.js?v=20261128-1";
 import { manualClosePage } from "./manual-close.js?v=20261130-3";
 import { customTreePage } from "./custom-tree.js?v=20261128-1";
 import { closingLabPage } from "./closing-lab.js?v=20261130-3";
-import { recordsPage } from "./records.js?v=20261212-2";
+import { recordsPage } from "./records.js?v=20261212-4";
 import { scheduleTimeNote, missingRecordSchedules, scheduleKind } from "./schedule-hint.js?v=20261212-3";
 import { teamPage } from "./team.js?v=20261101-10";
 import { localDate, monthRange } from "./date.js?v=20260829-25";
@@ -1328,6 +1328,15 @@ async function collection() {
     );
   await loadCloudCredential();
   await Promise.all([loadSavedNrc(), loadSchedules(), loadRecentJobs()]);
+  const list = $("scheduleList");
+  if (list) setTimeout(async function refreshCollectionStatus() {
+    if (!list.isConnected) return;
+    try {
+      if (!document.hidden) await Promise.all([loadSchedules(true), loadRecentJobs()]);
+    } finally {
+      if (list.isConnected) setTimeout(refreshCollectionStatus, 30000);
+    }
+  }, 30000);
 }
 async function localApi(path, options = {}) {
   const token = localStorage.getItem("nrc-sync-token") || "";
@@ -1575,26 +1584,54 @@ async function waitForCollectionJob(jobId, onProgress) {
   pending.isPending = true;
   throw pending;
 }
+const jobColumns = "id,source_account_id,status,message,error,requested_at,started_at,completed_at,scheduled_slots,snapshot:nrc_sync_snapshots!snapshot_id(collected_at)";
+const collectionTime = new Intl.DateTimeFormat("ko-KR", {
+  timeZone: "Asia/Seoul", year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+});
+function timeLabel(time) { return collectionTime.format(new Date(time)); }
+function jobDetails(job, scheduleId) {
+  if (!job) return "";
+  const states = { QUEUED: "PC 대기 중", CLAIMED: "PC 배정됨", RUNNING: "수집 중", SUCCESS: "완료", ERROR: "실패", CANCELLED: "취소" };
+  const slots = (job.scheduled_slots || []).filter(slot => !scheduleId || slot.schedule_id === scheduleId)
+    .sort((a,b) => Date.parse(a.at) - Date.parse(b.at));
+  const scheduled = slots.length > 1
+    ? `<details><summary>예약 ${slots.length}회 · 수집 요청 1건</summary>${slots.map(slot => `<small>${safe(slot.label)} · ${timeLabel(slot.at)}</small>`).join("")}</details>`
+    : slots.length ? `<small>예약 ${timeLabel(slots[0].at)}</small>` : "";
+  const collected = job.snapshot?.collected_at;
+  const stamp = collected ? `실제 수집 ${timeLabel(collected)}`
+    : job.completed_at ? `종료 ${timeLabel(job.completed_at)}`
+    : job.started_at ? `시작 ${timeLabel(job.started_at)}` : `요청 ${timeLabel(job.requested_at)}`;
+  const reason = job.error ? `<small class="error">${safe(job.error)}</small>` : "";
+  return `${scheduled}<small>${safe(states[job.status] || job.status)} · ${stamp}</small>${reason}`;
+}
 async function loadRecentJobs() {
   const list = $("jobList");
   if (!list) return;
   const { data, error } = await supabase
     .from("nrc_sync_jobs")
-    .select("id,source_account_id,status,message,error,requested_at,completed_at")
+    .select(jobColumns)
     .order("requested_at", { ascending: false })
-    .limit(2);
+    .limit(10);
   if (error) {
+    delete list.dataset.rendered;
     list.innerHTML = `<p class="error">${safe(friendlyError(error))}</p>`;
     return;
   }
-  list.innerHTML = data.length
+  const expanded = new Set(Array.from(list.querySelectorAll("details[open]"), details => details.closest("article").dataset.job));
+  const html = data.length
     ? data
         .map(
           (job) =>
-            `<article class="schedule-item"><div><b>${safe(job.source_account_id || "NRC 수집")}</b><small>${safe(job.message || job.status)} · ${safe(new Date(job.requested_at).toLocaleString("ko-KR"))}</small>${job.error ? `<small class="error">${safe(job.error)}</small>` : ""}</div><span class="job-status ${safe(job.status.toLowerCase())}">${safe(job.status)}</span></article>`,
+            `<article class="schedule-item" data-job="${safe(job.id)}"><div><b>${safe(job.source_account_id || "NRC 수집")}</b>${jobDetails(job)}</div></article>`,
         )
         .join("")
     : '<p class="help">아직 수집 요청이 없습니다.</p>';
+  if (list.dataset.rendered === html) return;
+  list.innerHTML = html;
+  list.dataset.rendered = html;
+  for (const details of list.querySelectorAll("details")) {
+    details.open = expanded.has(details.closest("article").dataset.job);
+  }
 }
 async function runHomeCollection() {
   const button = $("homeCollect"),
@@ -1875,17 +1912,36 @@ function parseMonthDays(text) {
     ),
   ];
 }
-async function loadSchedules() {
+function scheduleTiming(item) {
+  const next = item.enabled && item.nrc_next_run ? `<small>다음 예약 ${timeLabel(item.nrc_next_run)}</small>` : "";
+  return next + jobDetails(item.last_job, item.id);
+}
+async function loadSchedules(refreshOnly = false) {
   const list = $("scheduleList");
   if (!list) return;
+  const toggleVersion = scheduleToggleVersion;
   try {
     const { data, error } = await supabase
       .from("nrc_sync_schedules")
       .select(
-        "id,label,source_account_id,run_time,enabled,last_enqueued_on,frequency,weekday,month_days",
+        `id,label,source_account_id,run_time,enabled,last_enqueued_on,frequency,weekday,month_days,nrc_next_run,last_job:nrc_sync_jobs!last_job_id(${jobColumns})`,
       )
       .order("run_time");
     if (error) throw error;
+    if (!list.isConnected) return;
+    if (refreshOnly) {
+      if (toggleVersion !== scheduleToggleVersion) return;
+      for (const item of data) {
+        const article = list.querySelector(`[data-schedule="${item.id}"]`);
+        const timing = article?.querySelector(".schedule-timing");
+        const toggle = article?.querySelector(".schedule-toggle");
+        if (!timing || !toggle || toggle.disabled) continue;
+        const cached = scheduleCache.find(row => row.id === item.id);
+        if (cached) Object.assign(cached, item);
+        displayScheduleState(article, item);
+      }
+      return;
+    }
     scheduleCache = data;
     list.innerHTML = data.length
       ? data
@@ -1895,7 +1951,8 @@ async function loadSchedules() {
                 <div>
                   <b>${safe(item.label)}</b>
                   <small>${safe(item.source_account_id)} · ${safe(scheduleFrequencyLabel(item))} ${safe(String(item.run_time).slice(0,5))}</small>
-                  <small><strong class="schedule-state" aria-live="polite"></strong> · ${item.last_enqueued_on ? `최근 요청 ${safe(item.last_enqueued_on)}` : "요청 이력 없음"}</small>
+                  <small><strong class="schedule-state" aria-live="polite"></strong></small>
+                  <div class="schedule-timing"></div>
                 </div>
                 <div class="schedule-actions">
                   <button class="secondary schedule-toggle" type="button"></button>
@@ -1916,36 +1973,49 @@ async function loadSchedules() {
         (button) => (button.onclick = () => deleteSchedule(button.dataset.id)),
       );
   } catch (err) {
+    if (refreshOnly || !list.isConnected) return;
     list.innerHTML = "";
     $("scheduleError").textContent = friendlyError(err);
   }
 }
-function bindScheduleToggle(article, item) {
+function displayScheduleState(article, item) {
   const button = article.querySelector(".schedule-toggle");
   const status = article.querySelector(".schedule-state");
+  status.textContent = item.enabled ? "예약 켜짐" : "예약 꺼짐";
+  status.classList.toggle("enabled", item.enabled);
+  button.textContent = item.enabled ? "예약 끄기" : "예약 켜기";
+  const timing = article.querySelector(".schedule-timing");
+  const html = scheduleTiming(item);
+  if (timing.dataset.rendered !== html) {
+    const wasExpanded = timing.querySelector("details")?.open;
+    timing.innerHTML = html;
+    timing.dataset.rendered = html;
+    const details = timing.querySelector("details");
+    if (details && wasExpanded) details.open = true;
+  }
+}
+function bindScheduleToggle(article, item) {
+  const button = article.querySelector(".schedule-toggle");
   const errorBox = $("scheduleError");
-  const render = () => {
-    status.textContent = item.enabled ? "예약 켜짐" : "예약 꺼짐";
-    status.classList.toggle("enabled", item.enabled);
-    button.textContent = item.enabled ? "예약 끄기" : "예약 켜기";
-  };
-  render();
+  displayScheduleState(article, item);
   button.onclick = async () => {
     button.disabled = true;
+    scheduleToggleVersion++;
     errorBox.textContent = "";
     try {
       const { data, error } = await supabase.from("nrc_sync_schedules")
         .update({ enabled: !item.enabled, updated_at: new Date().toISOString() })
         .eq("owner_id", me.id)
         .eq("id", item.id)
-        .select("enabled")
+        .select("enabled,nrc_next_run")
         .single();
       if (error) throw error;
-      item.enabled = data.enabled;
-      render();
+      Object.assign(item, data);
+      displayScheduleState(article, item);
     } catch (err) {
       errorBox.textContent = friendlyError(err, "예약 상태를 저장하지 못했습니다.");
     } finally {
+      scheduleToggleVersion++;
       button.disabled = false;
     }
   };
@@ -2028,6 +2098,7 @@ async function addDefaultSchedules() {
   }
 }
 let scheduleCache = [];
+let scheduleToggleVersion = 0;
 function startEditSchedule(scheduleId) {
   const item = scheduleCache.find((row) => row.id === scheduleId);
   const article = $("scheduleList")?.querySelector(`[data-schedule="${scheduleId}"]`);

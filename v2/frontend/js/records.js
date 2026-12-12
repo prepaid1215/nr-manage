@@ -61,26 +61,31 @@ export async function recordsPage(root, me, tools = {}) {
     state.tracked = data || [];
   };
 
-  // 오늘 칸 미리 보기용 최신 수집 결과. 실패하면 미리 보기만 없을 뿐 표는 그대로 쓴다. 60초 동안 다시 읽지 않는다.
+  // 최신 스냅샷 ID가 바뀔 때까지 미리 보기 원본과 진행 중인 요청을 재사용한다.
   const latestSnapshot = async () => {
-    const cached = state.snapshot;
-    if (cached && cached.account === state.account && Date.now() - cached.at < 60000) return cached.data;
-    let data = null;
-    try {
-      const result = await supabase
-        .from("nrc_sync_snapshots")
-        .select("collected_at,payload")
-        .eq("owner_id", me.id)
-        .eq("source_account_id", state.account)
-        .eq("snapshot_type", "combined")
-        .order("collected_at", { ascending: false })
-        .limit(1);
-      if (!result.error) data = result.data?.[0] || null;
-    } catch {
-      data = null;
-    }
-    state.snapshot = { account: state.account, at: Date.now(), data };
-    return data;
+    const account = state.account;
+    if (state.snapshot?.account === account) return state.snapshot.result;
+    const cached = { account, data: null };
+    state.snapshot = cached;
+    cached.result = (async () => {
+      try {
+        const result = await supabase
+          .from("nrc_sync_snapshots")
+          .select("id,collected_at,payload")
+          .eq("owner_id", me.id)
+          .eq("source_account_id", account)
+          .eq("snapshot_type", "combined")
+          .order("collected_at", { ascending: false })
+          .limit(1);
+        if (result.error) throw result.error;
+        cached.data = result.data?.[0] || null;
+        return cached.data;
+      } catch {
+        if (state.snapshot === cached) state.snapshot = null;
+        return null;
+      }
+    })();
+    return cached.result;
   };
 
   const sortValue = (person, key) => {
@@ -353,7 +358,27 @@ export async function recordsPage(root, me, tools = {}) {
         $("rcError").textContent = `등록 해제에 실패했습니다: ${error.message || error}`;
       }
     };
+    const gridPane = $("rcGridPane");
+    let monthCache = null;
+    let drawNumber = 0;
+    function metricQuery(account, codes, dates, columns) {
+      return supabase.from("nrc_daily_metrics").select(columns).eq("owner_id", me.id)
+        .eq("source_account_id", account).in("user_id", codes)
+        .gte("metric_date", dates[0]).lte("metric_date", nextDate(dates[dates.length - 1]));
+    }
+    async function loadMonth(account, codes, dates) {
+      const query = () => metricQuery(account, codes, dates, COLUMNS + ",created_at");
+      const ordered = (q) => q.order("metric_date").order("user_id");
+      const [daily, final] = await Promise.all([
+        fetchAll(() => ordered(dailyOnly(query()))),
+        state.noKind ? null : fetchAll(() => ordered(query().eq("record_kind", "final"))),
+      ]);
+      const revision = [...daily, ...(final || [])].reduce((max, row) => row.created_at > max ? row.created_at : max, "");
+      return { daily, final, revision };
+    }
     const drawGrid = async () => {
+      const draw = ++drawNumber;
+      grid.last = null;
       const [year, month] = grid.month.split("-");
       const monthLabel = month ? `${year}년 ${Number(month)}월` : "기간 선택";
       const metricLabel = GRID_METRICS.find(([key]) => key === grid.metric)?.[1].split(" ")[0] || "";
@@ -367,22 +392,20 @@ export async function recordsPage(root, me, tools = {}) {
         return;
       }
       if (!grid.month) return;
-      target.innerHTML = '<p class="help" style="padding:12px">불러오는 중...</p>';
       try {
         const dates = monthDates(grid.month);
-        const codes = people.flatMap((p) => [p.s1, p.s2]).filter(Boolean);
-        const officialRows = await fetchAll(() =>
-          dailyOnly(supabase.from("nrc_daily_metrics").select(COLUMNS).eq("owner_id", me.id).eq("source_account_id", state.account).in("user_id", codes).gte("metric_date", dates[0]).lte("metric_date", nextDate(dates[dates.length - 1]))).order("metric_date"),
-        );
-        // 마감일의 최종마감 값은 마감 다음날 0~6시 수집으로 만든 별도 기록(record_kind='final')이다.
-        let officialFinal = null;
-        if (!state.noKind) {
-          officialFinal = await fetchAll(() =>
-            supabase.from("nrc_daily_metrics").select(COLUMNS).eq("owner_id", me.id).eq("source_account_id", state.account).eq("record_kind", "final").in("user_id", codes).gte("metric_date", dates[0]).lte("metric_date", dates[dates.length - 1]).order("metric_date"),
-          );
+        const codes = [...new Set(people.flatMap((p) => [p.s1, p.s2]).filter(Boolean))].sort();
+        const account = state.account;
+        const key = JSON.stringify([account, grid.month, codes]);
+        if (monthCache?.key !== key) {
+          target.innerHTML = '<p class="help" style="padding:12px">불러오는 중...</p>';
+          monthCache = { key, account, codes, dates, result: loadMonth(account, codes, dates) };
         }
+        const { daily: officialRows, final: officialFinal } = await monthCache.result;
+        if (draw !== drawNumber || !target.isConnected || account !== state.account) return;
         // 오늘이 표 범위(최종마감 줄이 쓰는 다음 날 포함)에 들면, 오늘 수집한 최신 값을 공식 기록이 없는 칸에만 미리 채운다.
         const today = kstDate(new Date());
+        monthCache.displayDate = today;
         let rows = officialRows;
         let provisional = new Set();
         let finalRows = officialFinal;
@@ -390,6 +413,7 @@ export async function recordsPage(root, me, tools = {}) {
         const snapshotNeeded = (today >= dates[0] && today <= nextDate(dates[dates.length - 1])) || (finalRows && dates.some((date) => closingRoundOf(date) && date >= FINAL_RULE_START && nextDate(date) === today));
         if (snapshotNeeded) {
           const snapshot = await latestSnapshot();
+          if (draw !== drawNumber || !target.isConnected || account !== state.account) return;
           if (today >= dates[0] && today <= nextDate(dates[dates.length - 1])) ({ rows, provisional } = withProvisional(officialRows, snapshotRows(snapshot, codes, today)));
           if (finalRows) {
             const preview = dates.filter((date) => closingRoundOf(date) && date >= FINAL_RULE_START).flatMap((date) => finalPreviewRows(snapshot, codes, date));
@@ -431,10 +455,38 @@ export async function recordsPage(root, me, tools = {}) {
         const firstHeadRow = target.querySelector("thead tr");
         if (firstHeadRow) target.style.setProperty("--rc-head1", `${firstHeadRow.offsetHeight}px`);
       } catch (error) {
+        if (draw !== drawNumber || !target.isConnected) return;
+        monthCache = null;
         target.innerHTML = "";
         $("rcError").textContent = `기록을 불러오지 못했습니다: ${error.message || error}`;
       }
     };
+    async function checkVisibleMonth() {
+      const cached = monthCache;
+      try {
+        if (!gridPane.isConnected || gridPane.hidden || document.hidden || !cached || !grid.last) return;
+        const { account, codes, dates } = cached;
+        const today = kstDate(new Date());
+        const recent = today >= dates[0] && today <= nextDate(dates[dates.length - 1]);
+        const [metrics, snapshot] = await Promise.all([
+          metricQuery(account, codes, dates, "created_at").order("created_at", { ascending: false }).limit(1),
+          recent ? supabase.from("nrc_sync_snapshots").select("id").eq("owner_id", me.id)
+            .eq("source_account_id", account).eq("snapshot_type", "combined").order("collected_at", { ascending: false }).limit(1) : null,
+        ]);
+        const { revision } = await cached.result;
+        if (monthCache !== cached || !gridPane.isConnected || gridPane.hidden) return;
+        const changed = !metrics.error && (metrics.data?.[0]?.created_at || "") !== revision;
+        const newSnapshot = snapshot && !snapshot.error && snapshot.data?.[0]?.id !== state.snapshot?.data?.id;
+        if (changed) monthCache = null;
+        if (newSnapshot) state.snapshot = null;
+        if (changed || newSnapshot || today !== cached.displayDate) await drawGrid();
+      } catch {
+        // A transient refresh failure leaves the displayed records available.
+      } finally {
+        if (gridPane.isConnected) setTimeout(checkVisibleMonth, 60000);
+      }
+    }
+    setTimeout(checkVisibleMonth, 60000);
     const resetGrid = () => {
       const saved = loadTabs();
       const exists = new Set(peopleOf().map((p) => p.code));
