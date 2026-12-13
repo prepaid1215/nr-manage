@@ -18,3 +18,12 @@ assert.equal(step.action, "out");
 assert.equal(step.total, 0);
 
 console.log("Tree zoom tests passed.");
+
+// 맥: Shift+마우스 휠이 가로 스크롤로 바뀌며 shiftKey가 빠져도, Shift를 누르고 있으면 확대·축소로 본다.
+import { zoomGesture } from "../js/tree-zoom.js";
+assert.equal(zoomGesture({ shiftKey: true }), "shift");
+assert.equal(zoomGesture({ shiftKey: false }, true), "shift");
+assert.equal(zoomGesture({ shiftKey: false }, false), null);
+assert.equal(zoomGesture({ ctrlKey: true }), "pinch"); // 트랙패드 핀치
+assert.equal(zoomGesture({ shiftKey: true, metaKey: true }), null);
+console.log("Tree zoom gesture tests passed.");
