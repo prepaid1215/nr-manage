@@ -304,7 +304,7 @@ export function resolveNames(names, people, views = [], taken = new Set()) {
       continue;
     }
     if (hits.length > 1) {
-      out.ambiguous.push({ name, count: hits.length });
+      out.ambiguous.push({ name, count: hits.length, kind: "list", choices: hits.map((p) => ({ code: p.code, name: p.name, rankName: p.rank || "" })) });
       continue;
     }
     const found = new Map();
@@ -314,7 +314,7 @@ export function resolveNames(names, people, views = [], taken = new Set()) {
       }
     }
     if (found.size === 1) out.fromViews.push({ name, group: [...found.values()][0] });
-    else if (found.size > 1) out.ambiguous.push({ name, count: found.size });
+    else if (found.size > 1) out.ambiguous.push({ name, count: found.size, kind: "view", choices: [...found.values()].map((g) => ({ code: g.code, name: g.name, rankName: g.rankName, depth: g.depth, group: g })) });
     else out.nrc.push(name);
   }
   return out;
