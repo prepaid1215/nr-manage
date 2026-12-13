@@ -52,3 +52,12 @@ assert.deepEqual(splitNames("김일일, 주이이\n감삼삼;김일일,, 박사�
   assert.deepEqual(r.nrc, ["박사사", "고길형"], "이미 기록 중인 하위 사람은 NRC로");
 }
 console.log("Resolve names tests passed.");
+import { lineChildren } from "../js/records-logic.js";
+assert.deepEqual(lineChildren([
+  { userId: "314302", userName: "김주하", ppId: "314300" },
+  { userId: "727003", userName: "김성범", ppId: "314302", abPos: "2" },
+  { userId: "727086", userName: "김종윤", ppId: "314302", abPos: "1", rankName: "GD" },
+  { userId: "727087", userName: "김종윤", ppId: "727086" },
+], "314302").map((c) => c.name), ["김종윤", "김성범"]);
+assert.deepEqual(lineChildren([], "1"), []);
+console.log("Line children tests passed.");

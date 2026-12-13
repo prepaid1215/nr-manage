@@ -278,6 +278,16 @@ export function subtreeGroups(rstLst) {
   return groups.sort((a, b) => a.depth - b.depth || a.index - b.index);
 }
 
+// 서브코드 바로 아래 두 사람(매출 기록실의 "김주하 2" 같은 구역). NRC 계보는 두 갈래라 이 둘의 그룹실적이 그 서브코드의 대실적·소실적 라인이다.
+// rstLst: 계보 목록(ppId=후원 위 코드, abPos=왼쪽 1·오른쪽 2). 위치 순서대로 최대 2명.
+export function lineChildren(rstLst, subCode) {
+  return (rstLst || [])
+    .filter((r) => String(r?.ppId ?? "") === String(subCode) && /^\d+$/.test(String(r?.userId ?? "")))
+    .sort((a, b) => String(a.abPos || "").localeCompare(String(b.abPos || "")))
+    .slice(0, 2)
+    .map((r) => ({ id: String(r.userId), name: r.userName || "", rankName: r.rankNewName || r.rankName || "" }));
+}
+
 // 여러 이름 입력(쉼표·줄바꿈·세미콜론·탭)을 나눈다. 빈 칸·중복은 빼고 입력 순서를 지킨다. 한 이름은 30자까지(서버 제한).
 export function splitNames(text) {
   const seen = new Set();

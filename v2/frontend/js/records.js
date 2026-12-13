@@ -1,6 +1,6 @@
 import { maskNo } from "./member-no.js?v=20261213-11";
 import { supabase } from "./supabase.js?v=20260829-34";
-import { subtreeGroups, splitNames, resolveNames, closingRound, withDeltas, toPeopleCsv, labelCodes, groupPeople, personValue, GRID_METRICS, monthDates, nextDate, buildGrid, toGridCsv, matchPeople, trackedPeople, kstDate, snapshotRows, withProvisional, finalPreviewRows, FINAL_RULE_START, closingRound as closingRoundOf, moveCode, dropCode, weekSummaries, lineNames } from "./records-logic.js?v=20261213-17";
+import { lineChildren, subtreeGroups, splitNames, resolveNames, closingRound, withDeltas, toPeopleCsv, labelCodes, groupPeople, personValue, GRID_METRICS, monthDates, nextDate, buildGrid, toGridCsv, matchPeople, trackedPeople, kstDate, snapshotRows, withProvisional, finalPreviewRows, FINAL_RULE_START, closingRound as closingRoundOf, moveCode, dropCode, weekSummaries, lineNames } from "./records-logic.js?v=20261213-19";
 import { recordSetupCard } from "./record-setup.js?v=20261213-15";
 import { growthPane } from "./growth-view.js?v=20261213-11";
 import { savedViewsKey, loadViews, saveViews, upsertView } from "./subtree-view.js?v=20261213-13";
@@ -279,9 +279,33 @@ export async function recordsPage(root, me, tools = {}) {
       return [...recorded, ...trackedPeople(state.tracked, new Set(recorded.map((p) => p.code)))];
     };
     const isTracked = (code) => state.tracked.some((row) => String(row.group_id || row.user_id) === String(code));
+    // 라인 탭(매출 기록실의 "김주하 2"): 코드 "L:<서브코드>", 두 칸 = 그 서브코드 바로 아래 두 사람의 값. 정의는 계정별로 이 브라우저에 저장.
+    const linesKey = () => `nrc.records.lines.${state.account}`;
+    const loadLines = () => {
+      try {
+        return JSON.parse(localStorage.getItem(linesKey()) || "{}") || {};
+      } catch {
+        return {};
+      }
+    };
+    const saveLine = (code, def) => {
+      try {
+        localStorage.setItem(linesKey(), JSON.stringify({ ...loadLines(), [code]: def }));
+      } catch {}
+    };
     const chosenPeople = () => {
       const all = peopleOf();
-      return grid.codes.map((code) => all.find((p) => p.code === code)).filter(Boolean).map((p) => ({ code: p.code, name: p.name, s1: p.s1?.user_id || "", s2: p.s2?.user_id || "" }));
+      const lines = loadLines();
+      return grid.codes
+        .map((code) => {
+          if (code.startsWith("L:")) {
+            const def = lines[code];
+            return def ? { code, name: def.name, s1: def.children[0]?.id || "", s2: def.children[1]?.id || "", heads: def.children.map((c) => c.name), sub: def.sub, line: true } : null;
+          }
+          const p = all.find((person) => person.code === code);
+          return p ? { code: p.code, name: p.name, s1: p.s1?.user_id || "", s2: p.s2?.user_id || "" } : null;
+        })
+        .filter(Boolean);
     };
     const activePerson = () => chosenPeople().find((p) => p.code === grid.active) || null;
     const renderGridPickers = () => {
@@ -291,7 +315,11 @@ export async function recordsPage(root, me, tools = {}) {
       if (grid.active !== ALL && !activePerson()) grid.active = ALL;
       $("rcPTabs").innerHTML = `<div class="rc-ptab${grid.active === ALL ? " active" : ""}"><button type="button" data-rc-tab="${ALL}" title="모든 사람을 한 번에 보기">전체</button></div>${people
         .map((p) => `<div class="rc-ptab${p.code === grid.active ? " active" : ""}" draggable="true" data-rc-drag="${safe(p.code)}" title="끌어서 순서를 바꿀 수 있습니다"><button type="button" data-rc-tab="${safe(p.code)}">${safe(maskNo(p.name || p.code))}</button>${p.code === grid.active ? `<a href="#" data-rc-move="-1" data-rc-code="${safe(p.code)}" title="앞으로">◀</a><a href="#" data-rc-move="1" data-rc-code="${safe(p.code)}" title="뒤로">▶</a>` : ""}<a href="#" data-rc-del="${safe(p.code)}" title="탭 닫기">×</a></div>`)
-        .join("")}<button type="button" class="rc-ptab-add" id="rcAddTab" title="사람 추가·NRC에서 찾기">+</button>${grid.active !== ALL && isTracked(grid.active) ? '<button type="button" class="secondary compact" id="rcUntrack" title="이 사람을 매일 기록에서 뺍니다">등록 해제</button>' : ""}`;
+        .join("")}<button type="button" class="rc-ptab-add" id="rcAddTab" title="사람 추가·NRC에서 찾기">+</button>${(() => {
+          const ap = activePerson();
+          if (!ap || ap.line) return "";
+          return [["s1", "1"], ["s2", "2"]].filter(([k]) => ap[k]).map(([k, n]) => `<button type="button" class="secondary compact" data-rc-line="${k}" title="서브${n}(${safe(maskNo(ap[k]))}) 바로 아래 두 사람(대실적·소실적 라인)을 따로 봅니다">서브${n} 라인</button>`).join("");
+        })()}${grid.active !== ALL && isTracked(grid.active) ? '<button type="button" class="secondary compact" id="rcUntrack" title="이 사람을 매일 기록에서 뺍니다">등록 해제</button>' : ""}`;
       $("rcPTabs").querySelectorAll("[data-rc-tab]").forEach((button) => {
         button.onclick = () => {
           grid.active = button.dataset.rcTab;
@@ -362,6 +390,45 @@ export async function recordsPage(root, me, tools = {}) {
         renderSub();
       }
       if ($("rcUntrack")) $("rcUntrack").onclick = untrack;
+      $("rcPTabs").querySelectorAll("[data-rc-line]").forEach((button) => {
+        button.onclick = () => openLine(activePerson(), button.dataset.rcLine, button);
+      });
+    };
+    // 서브코드 아래 두 사람을 최신 계보(내 수집 스냅샷, 없으면 가져온 하위 계보)에서 찾아 라인 탭을 연다.
+    // 두 사람이 매일 기록에 없으면(10단계 밖) 표에 등록해 다음 수집부터 기록되게 한다.
+    const openLine = async (person, key, button) => {
+      if (!person || !person[key]) return;
+      const subCode = String(person[key]);
+      const code = `L:${subCode}`;
+      const label = `${person.name || maskNo(person.code)} ${key === "s1" ? "1" : "2"}`;
+      if (button) button.disabled = true;
+      $("rcError").textContent = "";
+      try {
+        const snapshot = await latestSnapshot();
+        let payload = snapshot?.payload;
+        if (typeof payload === "string") payload = JSON.parse(payload);
+        let children = lineChildren(payload?.rstLst, subCode);
+        if (!children.length) for (const view of loadViews(subKey)) if (!children.length) children = lineChildren(view.rstLst, subCode);
+        if (!children.length) throw Error(`${label}(${maskNo(subCode)}) 바로 아래 사람을 계보에서 찾지 못했습니다. 아래에 아무도 없거나 내 계보 10단계 밖이면, + > "하위 계보에서 골라 등록"에서 ${person.name || "이 사람"} 기준으로 하위를 먼저 가져와 주세요.`);
+        const recorded = new Set(state.rows.map((r) => String(r.user_id)));
+        const missing = children.filter((c) => !recorded.has(c.id) && !state.tracked.some((r) => String(r.user_id) === c.id));
+        if (missing.length) {
+          if (trackedCount() + missing.length > TRACK_LIMIT) throw Error(`등록 한도(코드 ${TRACK_LIMIT}개)를 넘어 ${missing.map((c) => c.name).join(", ")}을(를) 등록할 수 없습니다.`);
+          await registerGroups(missing.map((c) => ({ code: c.id, name: c.name, codes: [{ userId: c.id, role: "단독", rankName: c.rankName }] })));
+        }
+        saveLine(code, { name: label, sub: subCode, children });
+        grid.codes = grid.codes.filter((c) => c !== code && !missing.some((m) => m.id === c));
+        grid.codes.splice(Math.max(0, grid.codes.indexOf(person.code) + 1), 0, code);
+        grid.active = code;
+        saveTabs();
+        renderGridPickers();
+        drawGrid();
+        $("rcLookupStatus").textContent = `${label} 라인: ${children.map((c) => `${c.name} ${maskNo(c.id)}`).join(" · ")}${missing.length ? ` — ${missing.map((c) => c.name).join(", ")}은(는) 매일 기록에 없어 표에 등록했습니다(다음 수집부터 기록).` : ""}`;
+      } catch (error) {
+        $("rcError").textContent = error.message || String(error);
+      } finally {
+        if (button && button.isConnected) button.disabled = false;
+      }
     };
     const untrack = async () => {
       const person = activePerson();
@@ -516,8 +583,8 @@ export async function recordsPage(root, me, tools = {}) {
             ? `<tr class="rc-final"><td class="rc-dayno">최종마감${row.round}차<small>${row.strict ? `${row.round}차(마감)` : `${safe(nextDate(row.date))} 기록`}</small></td>${cells(row)}</tr>`
             : `<tr class="${row.round ? "rc-closing" : ""}"><td class="rc-dayno">${safe(row.date)}${row.date === today ? "<small>오늘 · 진행 중</small>" : ""}${row.round ? `<small>${row.round}차 마감일</small>` : ""}</td>${cells(row)}</tr>`;
         const head = everyone
-          ? `<tr><th rowspan="2" class="rc-stick">날짜</th>${people.map((p) => `<th colspan="2" class="rc-group">${safe(maskNo(p.name || p.code))}</th>`).join("")}</tr><tr>${people.map((p) => `<th class="num">서브1<small class="rc-d">${safe(maskNo(p.s1 || "-"))}</small></th><th class="num">서브2<small class="rc-d">${safe(maskNo(p.s2 || "-"))}</small></th>`).join("")}</tr>`
-          : `<tr><th class="rc-stick">날짜</th>${people.map((p) => `<th class="num">서브1 ${safe(metricLabel)}<small class="rc-d">${safe(maskNo(p.s1 || "-"))}</small></th><th class="num">서브2 ${safe(metricLabel)}<small class="rc-d">${safe(maskNo(p.s2 || "-"))}</small></th>`).join("")}</tr>`;
+          ? `<tr><th rowspan="2" class="rc-stick">날짜</th>${people.map((p) => `<th colspan="2" class="rc-group">${safe(p.line ? p.name : maskNo(p.name || p.code))}${p.line ? `<small class="rc-d">${safe(maskNo(p.sub))} 아래</small>` : ""}</th>`).join("")}</tr><tr>${people.map((p) => `<th class="num">${safe(p.heads ? p.heads[0] || "-" : "서브1")}<small class="rc-d">${safe(maskNo(p.s1 || "-"))}</small></th><th class="num">${safe(p.heads ? p.heads[1] || "-" : "서브2")}<small class="rc-d">${safe(maskNo(p.s2 || "-"))}</small></th>`).join("")}</tr>`
+          : `<tr><th class="rc-stick">날짜</th>${people.map((p) => `<th class="num">${safe(p.heads ? p.heads[0] || "-" : "서브1")} ${safe(metricLabel)}<small class="rc-d">${safe(maskNo(p.s1 || "-"))}</small></th><th class="num">${safe(p.heads ? p.heads[1] || "-" : "서브2")} ${safe(metricLabel)}<small class="rc-d">${safe(maskNo(p.s2 || "-"))}</small></th>`).join("")}</tr>`;
         target.innerHTML = `<table class="rc-table rc-grid"><thead>${head}</thead><tbody>${data
           .map(dayRows)
           .join("")}</tbody></table>`;
