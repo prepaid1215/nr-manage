@@ -21,7 +21,7 @@ import { performancePage } from "./performance.js?v=20261128-1";
 import { manualClosePage } from "./manual-close.js?v=20261130-3";
 import { customTreePage } from "./custom-tree.js?v=20261128-1";
 import { closingLabPage } from "./closing-lab.js?v=20261130-3";
-import { recordsPage } from "./records.js?v=20261213-1";
+import { recordsPage } from "./records.js?v=20261213-2";
 import { scheduleTimeNote, missingRecordSchedules, scheduleKind } from "./schedule-hint.js?v=20261212-5";
 import { teamPage } from "./team.js?v=20261101-10";
 import { localDate, monthRange } from "./date.js?v=20260829-25";
@@ -532,7 +532,7 @@ async function show(page, options) {
   if (page === "education") return educationPage($("content"), me);
   if (page === "organization") return organizationDashboard();
   if (page === "mytree") return customTreePage($("content"), me);
-  if (page === "records") return recordsPage($("content"), me, { lookupMember: lookupMemberOnPc, firstRecord: setupFirstRecord, openCollection: collection });
+  if (page === "records") return recordsPage($("content"), me, { lookupMember: lookupMemberOnPc, recordTools, openCollection: collection });
   if (page === "performance") {
     $("content").innerHTML =
       '<div class="view-tabs perf-subtabs"><button class="active" data-ptab="close" type="button">마감 계산</button><button data-ptab="lab" type="button">추천·제외</button><button data-ptab="sum" type="button">목표합 추천</button></div><div id="perfClose"><div id="mcHost"></div><details class="card" id="oldCalc" style="margin:8px 0"><summary><b>자동 추천 계산기 (기존 방식)</b></summary><div id="oldCalcHost"></div></details></div><div id="perfLab" hidden></div><div id="perfSum" hidden></div>';
@@ -2097,42 +2097,42 @@ async function insertRecordSchedules(existing, accountId) {
   return error || null;
 }
 
-// 기록 탭이 비어 있을 때의 기본 세팅: 승인된 계정마다 기록용 예약을 만들고, 이미 수집한 값이 있으면 그 값으로,
-// 없으면 지금 수집해서 최초 기록을 만든다(RUN 20261213 initial_records). onStatus로 진행 문구를 알린다.
-async function setupFirstRecord(onStatus = () => {}) {
-  onStatus("승인된 NRC 계정을 확인하는 중...");
-  const cloud = await cloudApi("/credentials").catch(() => null);
-  const accounts = [...new Set((cloud?.credentials || []).map((item) => item.source_account_id).filter(Boolean))];
-  if (!accounts.length) return { status: "no-account" };
-
-  onStatus("매일 기록되도록 기본 예약을 확인하는 중...");
-  const { data: schedules, error: readError } = await supabase
+// 기록 탭 "기록 설정" 카드(record-setup.js)가 쓰는 도구. 기록용 기본 예약 확인·생성, 마지막 수집 시각,
+// [기록 받기] = 빠진 예약 만들기 → 지금 수집(진행 중인 수집이 있으면 그것을 기다림) → 최초 기록 요청.
+async function readMySchedules() {
+  const { data, error } = await supabase
     .from("nrc_sync_schedules")
     .select("source_account_id,run_time,enabled,frequency,month_days,verify_previous_week")
     .eq("owner_id", me.id);
-  if (readError) throw readError;
-  for (const account of accounts) {
-    const saveError = await insertRecordSchedules(schedules || [], account);
+  if (error) throw error;
+  return data || [];
+}
+const recordTools = {
+  async accounts() {
+    const cloud = await cloudApi("/credentials");
+    return [...new Set((cloud?.credentials || []).map((item) => item.source_account_id).filter(Boolean))];
+  },
+  async missingSchedules(account) {
+    return missingRecordSchedules(await readMySchedules(), account);
+  },
+  async ensureSchedules(account) {
+    const saveError = await insertRecordSchedules(await readMySchedules(), account);
     if (saveError) throw saveError;
-  }
-
-  const capture = async (account) => {
-    const { data, error } = await supabase.rpc("request_initial_nrc_metrics", { p_account: account });
-    if (error) {
-      if (error.code === "PGRST202" || /request_initial_nrc_metrics/.test(error.message || "")) return -1;
-      throw error;
-    }
-    return Number(data || 0);
-  };
-
-  let created = 0;
-  for (const account of accounts) {
-    const fromExisting = await capture(account);
-    if (fromExisting < 0) return { status: "db-old" };
-    if (fromExisting > 0) {
-      created += fromExisting;
-      continue;
-    }
+  },
+  async lastCollected(account) {
+    const { data } = await supabase
+      .from("nrc_sync_snapshots")
+      .select("collected_at")
+      .eq("owner_id", me.id)
+      .eq("source_account_id", account)
+      .eq("snapshot_type", "combined")
+      .order("collected_at", { ascending: false })
+      .limit(1);
+    return data?.[0]?.collected_at || null;
+  },
+  async collect(account, onStatus = () => {}) {
+    onStatus("자동 기록 예약을 확인하는 중...");
+    await recordTools.ensureSchedules(account);
     const { data: running } = await supabase
       .from("nrc_sync_jobs")
       .select("id")
@@ -2141,13 +2141,14 @@ async function setupFirstRecord(onStatus = () => {}) {
       .in("status", ["QUEUED", "CLAIMED", "RUNNING"])
       .order("requested_at", { ascending: false })
       .limit(1);
-    onStatus(`${account} 계정의 첫 기록을 받는 중... (승인 PC가 수집합니다)`);
+    onStatus(running?.[0] ? "이미 진행 중인 수집을 기다리는 중..." : "수집을 요청하는 중...");
     const job = running?.[0] || await enqueueCollection(account);
-    await waitForCollectionJob(job.id, (message) => onStatus(`${account}: ${message}`));
-    created += Math.max(0, await capture(account));
-  }
-  return { status: created ? "created" : "empty" };
-}
+    await waitForCollectionJob(job.id, onStatus);
+    // 기록이 하나도 없는 계정이면 방금 수집한 값으로 최초 기록을 만든다. 공식 기록이 있으면 서버가 아무것도 하지 않는다.
+    const { error } = await supabase.rpc("request_initial_nrc_metrics", { p_account: account });
+    if (error) console.warn("최초 기록 요청 실패", error);
+  },
+};
 async function addDefaultSchedules() {
   const error = $("scheduleError");
   error.textContent = "";
