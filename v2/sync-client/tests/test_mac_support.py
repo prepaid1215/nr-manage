@@ -75,7 +75,7 @@ class ExtractTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "app.new"
             count = mac_update.extract_sync_client(archive, target)
-            names = sorted(str(p.relative_to(target)) for p in target.rglob("*") if p.is_file())
+            names = sorted(p.relative_to(target).as_posix() for p in target.rglob("*") if p.is_file())
         self.assertEqual(names, ["api.py", "mac/launcher.py", "sync_version.py"])
         self.assertEqual(count, 3)
 
