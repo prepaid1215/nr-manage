@@ -9,7 +9,7 @@ curl -fsSL https://raw.githubusercontent.com/prepaid1215/nr-manage/main/v2/sync-
 curl -fsSL https://raw.githubusercontent.com/prepaid1215/nr-manage/main/v2/sync-client/mac/uninstall.sh | bash
 ```
 
-설치가 끝나면 관리 앱이 Chrome으로 열린다 → 설정 > 수집 PC > "이 PC 자동 등록". 웹 앱은 맥에서 이 명령을 복사 버튼과 함께 보여 준다
+설치가 끝나면 관리 앱이 Chrome으로 열린다 → 설정 > 수집 PC > "수동 등록"(http://127.0.0.1:5050/setup)에서 이 맥을 등록한다. "이 PC 자동 등록" 버튼은 지금 앱에서 숨겨져 있다. 웹 앱은 맥에서 이 명령을 복사 버튼과 함께 보여 준다
 (`app.js`의 `setupMacSyncGuide`, EXE 링크는 숨김).
 
 ## 구조

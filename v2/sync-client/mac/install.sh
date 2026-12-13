@@ -101,7 +101,7 @@ for _ in $(seq 1 30); do
   if curl -fs http://127.0.0.1:5050/health >/dev/null 2>&1; then
     VERSION="$(curl -fs http://127.0.0.1:5050/health | "$ROOT/venv/bin/python" -c 'import json,sys; print(json.load(sys.stdin).get("collectorVersion",""))')"
     printf '\n✅ NRC Sync(%s)가 켜졌습니다. 로그인하면 자동으로 켜지고, 30분마다 새 버전을 확인합니다.\n' "$VERSION"
-    echo "   이제 Chrome에서 관리 앱 > 설정 > 수집 PC > '이 PC 자동 등록'을 눌러 이 맥을 등록하세요."
+    echo "   이제 Chrome에서 관리 앱 > 설정 > 수집 PC > '수동 등록'을 눌러 이 맥을 등록하세요."
     echo "   (Chrome이 '로컬 네트워크 접근'을 물으면 허용해 주세요. Safari 대신 Chrome을 권장합니다.)"
     open -a "Google Chrome" "$APP_URL" 2>/dev/null || open "$APP_URL"
     exit 0
