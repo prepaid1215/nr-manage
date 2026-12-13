@@ -19,7 +19,7 @@ import { educationPage, educationGo, eduSubHtml } from "./education.js?v=2026112
 import { closingPage, commissionPage } from "./finance.js?v=20261212-9";
 import { performancePage } from "./performance.js?v=20261128-1";
 import { manualClosePage } from "./manual-close.js?v=20261130-3";
-import { customTreePage } from "./custom-tree.js?v=20261213-3";
+import { customTreePage } from "./custom-tree.js?v=20261213-7";
 import { closingLabPage } from "./closing-lab.js?v=20261130-3";
 import { recordsPage } from "./records.js?v=20261213-2";
 import { scheduleTimeNote, missingRecordSchedules, scheduleKind } from "./schedule-hint.js?v=20261212-5";
@@ -28,8 +28,11 @@ import { localDate, monthRange } from "./date.js?v=20260829-25";
 import { weekAt, weekDashboard, monthDates, nextDate, kstDate } from "./records-logic.js?v=20261128-3";
 import { memberLineMetrics } from "./line-metrics.js?v=20261108-2";
 import { friendlyError } from "./errors.js?v=20260830-1";
-import { adminPage, isAppAdmin } from "./admin.js?v=20261130-2";
+import { adminPage, isAppAdmin } from "./admin.js?v=20261213-7";
 import { runQueuedLookup } from "./lookup-queue.js?v=20261130-1";
+import { installShiftWheelZoom } from "./tree-zoom.js?v=20261213-7";
+// 계보도가 있는 모든 화면: Shift + 마우스 휠로 확대·축소(tree-zoom.js).
+installShiftWheelZoom();
 import {
   loadManualLinks,
   mergeManualLinks,
@@ -1004,7 +1007,7 @@ async function organizationDashboard(targetOwner) {
             ? byId.get(String(focusedRoot.ppId || ""))
             : null;
         $("orgView").innerHTML =
-          `<div class="tree-focus-bar"><span>기준: <b>${safe(focusedRoot?.userName || "전체 계보도")}</b></span><div>${focusedRoot ? '<button class="secondary compact" id="treeAll" type="button">전체 계보도</button>' : ""}${parent ? '<button class="secondary compact" id="treeUp" type="button">상위 회원으로</button>' : ""}<span class="tree-zoom-controls"><button class="secondary compact" id="treeZoomOut" type="button" aria-label="축소">−</button><button class="secondary compact" id="treeZoomReset" type="button">${Math.round(treeZoom * 100)}%</button><button class="secondary compact" id="treeZoomIn" type="button" aria-label="확대">＋</button></span><button class="secondary compact" id="treePrint" type="button">🖨 계보도 인쇄</button></div></div><p class="help">회원은 짧게 클릭하면 해당 회원 기준으로 바뀝니다. 빈 공간을 끌면 계보도가 이동합니다.</p><div class="family-tree pannable-tree"><div class="tree-stage" style="zoom:${treeZoom}"><ul>${displayRoots.map((root) => horizontalTreeNode(root)).join("")}</ul></div></div>`;
+          `<div class="tree-focus-bar"><span>기준: <b>${safe(focusedRoot?.userName || "전체 계보도")}</b></span><div>${focusedRoot ? '<button class="secondary compact" id="treeAll" type="button">전체 계보도</button>' : ""}${parent ? '<button class="secondary compact" id="treeUp" type="button">상위 회원으로</button>' : ""}<span class="tree-zoom-controls"><button class="secondary compact" id="treeZoomOut" type="button" aria-label="축소">−</button><button class="secondary compact" id="treeZoomReset" type="button">${Math.round(treeZoom * 100)}%</button><button class="secondary compact" id="treeZoomIn" type="button" aria-label="확대">＋</button></span><button class="secondary compact" id="treePrint" type="button">🖨 계보도 인쇄</button></div></div><p class="help">회원은 짧게 클릭하면 해당 회원 기준으로 바뀝니다. 빈 공간을 끌면 계보도가 이동하고, Shift + 마우스 휠로 확대·축소합니다.</p><div class="family-tree pannable-tree"><div class="tree-stage" style="zoom:${treeZoom}"><ul>${displayRoots.map((root) => horizontalTreeNode(root)).join("")}</ul></div></div>`;
         if ($("treeAll"))
           $("treeAll").onclick = () => {
             focusedRoot = null;

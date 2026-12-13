@@ -52,6 +52,7 @@ export function subtreeCard(host, me, tools = {}) {
   let current = views[0] || null;
   let focus = current ? String(current.rootId) : "";
   let depth = 10;
+  let zoom = 1;
   let busy = false;
 
   host.innerHTML = `<div class="section-head"><div><h2>10단계 밖 하위 보기</h2><p class="help">NRC 계보도의 '회원명 검색'처럼 산하 회원 한 명을 맨 위에 두고 그 아래 10단계를 NRC에서 가져옵니다. 위 계보도는 나를 기준으로 10단계까지만 있어서, 더 깊은 조직은 여기서 기준을 옮겨 가며 봅니다. 승인된 수집 PC(NRC Sync 최신 버전)가 가져오며 1~5분쯤 걸립니다.</p></div></div>
@@ -93,9 +94,9 @@ export function subtreeCard(host, me, tools = {}) {
       : "";
     const btn = 'class="secondary compact" style="width:auto;margin:0;white-space:nowrap"';
     const notes = Object.fromEntries(model.missingSalesIds.map((id) => [id, "매출 미수집"]));
-    box.innerHTML = `<div class="tree-focus-bar"><span>기준: <b>${safe(current.rootName || current.rootId)} ${safe(current.rootId)}</b>${focus !== String(current.rootId) ? ` → <b>${safe(focusRow?.userName || focus)} ${safe(focus)}</b>` : ""}</span><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${parentId && model.byId.has(parentId) ? `<button ${btn} id="stUp" type="button">상위로</button>` : ""}${focus !== String(current.rootId) ? `<button ${btn} id="stTop" type="button">맨 위로</button>` : ""}<button ${btn} id="stRefresh" type="button">다시 가져오기</button><label style="display:flex;align-items:center;gap:4px;white-space:nowrap">단계 <select id="stDepth" style="width:auto">${[3, 4, 5, 6, 7, 8, 9, 10].map((n) => `<option value="${n}"${n === depth ? " selected" : ""}>${n}</option>`).join("")}</select></label></div></div>
-<p class="help">가져온 시각 ${safe(fetched)} · ${number(current.total || current.rstLst.length)}명${salesNote}. 박스를 누르면 그 사람을 맨 위로 놓고 다시 그립니다. 맨 아래 박스보다 더 깊은 곳은 그 사람 이름으로 다시 찾아 가져오세요.</p>
-<div class="box-tree pannable-tree" style="overflow:auto"><div class="tree-stage">${boxTreeHtml({ byId: model.byId, children: model.children }, focus, { depth, notes, hideDate: true, showLines: true, edgeTotals: true })}</div></div>`;
+    box.innerHTML = `<div class="tree-focus-bar"><span>기준: <b>${safe(current.rootName || current.rootId)} ${safe(current.rootId)}</b>${focus !== String(current.rootId) ? ` → <b>${safe(focusRow?.userName || focus)} ${safe(focus)}</b>` : ""}</span><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${parentId && model.byId.has(parentId) ? `<button ${btn} id="stUp" type="button">상위로</button>` : ""}${focus !== String(current.rootId) ? `<button ${btn} id="stTop" type="button">맨 위로</button>` : ""}<button ${btn} id="stRefresh" type="button">다시 가져오기</button><span style="display:flex;gap:4px"><button ${btn} data-st-zoom="out" type="button" aria-label="축소">−</button><button ${btn} data-st-zoom="reset" type="button">${Math.round(zoom * 100)}%</button><button ${btn} data-st-zoom="in" type="button" aria-label="확대">＋</button></span><label style="display:flex;align-items:center;gap:4px;white-space:nowrap">단계 <select id="stDepth" style="width:auto">${[3, 4, 5, 6, 7, 8, 9, 10].map((n) => `<option value="${n}"${n === depth ? " selected" : ""}>${n}</option>`).join("")}</select></label></div></div>
+<p class="help">가져온 시각 ${safe(fetched)} · ${number(current.total || current.rstLst.length)}명${salesNote}. 박스를 누르면 그 사람을 맨 위로 놓고 다시 그립니다. Shift + 마우스 휠로 확대·축소합니다. 맨 아래 박스보다 더 깊은 곳은 그 사람 이름으로 다시 찾아 가져오세요.</p>
+<div class="box-tree pannable-tree" style="overflow:auto"><div class="tree-stage" style="zoom:${zoom}">${boxTreeHtml({ byId: model.byId, children: model.children }, focus, { depth, notes, hideDate: true, showLines: true, edgeTotals: true })}</div></div>`;
   };
 
   const draw = () => {
@@ -196,6 +197,16 @@ export function subtreeCard(host, me, tools = {}) {
         focus = current ? String(current.rootId) : "";
       }
       return draw();
+    }
+    const zoomBtn = t.closest("[data-st-zoom]");
+    if (zoomBtn) {
+      const kind = zoomBtn.dataset.stZoom;
+      zoom = Math.min(1.6, Math.max(0.3, Number((kind === "out" ? zoom - 0.1 : kind === "in" ? zoom + 0.1 : 1).toFixed(2))));
+      const stage = host.querySelector("#stView .tree-stage");
+      if (stage) stage.style.zoom = zoom;
+      const label = host.querySelector('[data-st-zoom="reset"]');
+      if (label) label.textContent = `${Math.round(zoom * 100)}%`;
+      return;
     }
     if (t.closest("#stTop")) {
       focus = String(current.rootId);
