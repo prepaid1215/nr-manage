@@ -41,6 +41,53 @@ export function findZoomButton(canvas, action) {
   return null;
 }
 
+// 확대·축소 전에 커서 아래 지점을 기억한다: 커서 아래 박스(없으면 계보도 전체) 안에서의 비율 위치.
+export function captureAnchor(canvas, x, y, doc = canvas.ownerDocument) {
+  const hit = doc.elementFromPoint?.(x, y);
+  const node = hit?.closest?.("[data-member], .box-node");
+  const el = node && canvas.contains(node) ? node : canvas.querySelector(".tree-stage") || canvas.firstElementChild;
+  if (!el) return null;
+  const r = el.getBoundingClientRect();
+  if (!r.width || !r.height) return null;
+  return { el, member: node?.dataset?.member || null, fx: (x - r.left) / r.width, fy: (y - r.top) / r.height, x, y };
+}
+
+// 확대·축소 뒤 같은 지점이 다시 커서 아래 오도록 얼마나 움직여야 하는지(화면 픽셀).
+export function anchorShift(anchor, rect) {
+  return { dx: rect.left + anchor.fx * rect.width - anchor.x, dy: rect.top + anchor.fy * rect.height - anchor.y };
+}
+
+// 계보도가 다시 그려져 박스가 새 요소로 바뀌었어도 같은 회원 번호의 박스를 다시 찾는다.
+function resolveAnchor(anchor, doc) {
+  if (anchor.el.isConnected) return anchor.el;
+  const canvas = doc.elementFromPoint?.(anchor.x, anchor.y)?.closest?.(TREE_CANVAS);
+  if (!canvas) return null;
+  if (anchor.member) {
+    const same = canvas.querySelector(`[data-member="${CSS.escape(anchor.member)}"]`);
+    if (same) return same;
+  }
+  return canvas.querySelector(".tree-stage") || canvas.firstElementChild;
+}
+
+// 계보도 칸을 먼저 움직이고, 칸 끝에 닿아 못 움직인 만큼은 페이지를 움직인다.
+function scrollToAnchor(anchor, doc) {
+  const el = resolveAnchor(anchor, doc);
+  if (!el) return;
+  const { dx, dy } = anchorShift(anchor, el.getBoundingClientRect());
+  const canvas = el.closest(TREE_CANVAS);
+  let restX = dx;
+  let restY = dy;
+  if (canvas) {
+    const left = canvas.scrollLeft;
+    const top = canvas.scrollTop;
+    canvas.scrollLeft = left + dx;
+    canvas.scrollTop = top + dy;
+    restX = dx - (canvas.scrollLeft - left);
+    restY = dy - (canvas.scrollTop - top);
+  }
+  if (Math.abs(restX) > 1 || Math.abs(restY) > 1) doc.defaultView?.scrollBy(restX, restY);
+}
+
 function nudge(canvas, action) {
   const target = canvas.querySelector(".tree-stage") || canvas.firstElementChild;
   if (!target) return;
@@ -86,9 +133,12 @@ export function installShiftWheelZoom(doc = document) {
       const result = accumulate(total, wheelDelta(event), gesture === "pinch" ? 12 : STEP);
       total = result.total;
       if (!result.action) return;
+      // 커서 아래 지점을 기준으로 확대·축소한다(왼쪽 위 기준이면 보던 곳이 화면 밖으로 밀려난다).
+      const anchor = captureAnchor(canvas, event.clientX, event.clientY, doc);
       const button = findZoomButton(canvas, result.action);
       if (button) button.click();
       else nudge(canvas, result.action);
+      if (anchor) scrollToAnchor(anchor, doc);
     },
     { passive: false },
   );

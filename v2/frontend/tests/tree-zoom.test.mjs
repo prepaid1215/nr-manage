@@ -27,3 +27,10 @@ assert.equal(zoomGesture({ shiftKey: false }, false), null);
 assert.equal(zoomGesture({ ctrlKey: true }), "pinch"); // 트랙패드 핀치
 assert.equal(zoomGesture({ shiftKey: true, metaKey: true }), null);
 console.log("Tree zoom gesture tests passed.");
+
+// 커서 기준: 커서가 박스 가운데(비율 0.5)였는데 확대 뒤 박스가 오른쪽·아래로 커졌으면 그만큼 움직인다.
+import { anchorShift } from "../js/tree-zoom.js";
+const anchor = { fx: 0.5, fy: 0.5, x: 150, y: 120 };
+assert.deepEqual(anchorShift(anchor, { left: 100, top: 100, width: 100, height: 40 }), { dx: 0, dy: 0 });
+assert.deepEqual(anchorShift(anchor, { left: 100, top: 100, width: 120, height: 48 }), { dx: 10, dy: 4 });
+console.log("Tree zoom anchor tests passed.");

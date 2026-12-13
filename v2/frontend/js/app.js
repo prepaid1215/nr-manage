@@ -30,7 +30,7 @@ import { memberLineMetrics } from "./line-metrics.js?v=20261108-2";
 import { friendlyError } from "./errors.js?v=20260830-1";
 import { adminPage, isAppAdmin } from "./admin.js?v=20261213-8";
 import { runQueuedLookup } from "./lookup-queue.js?v=20261130-1";
-import { installShiftWheelZoom } from "./tree-zoom.js?v=20261213-8";
+import { installShiftWheelZoom } from "./tree-zoom.js?v=20261213-9";
 // 계보도가 있는 모든 화면: Shift + 마우스 휠로 확대·축소(tree-zoom.js).
 installShiftWheelZoom();
 import {
