@@ -19,7 +19,7 @@ class FakeStore:
     """PostgREST 경로 중 이 모듈이 쓰는 형태만 흉내 내는 메모리 저장소."""
 
     def __init__(self):
-        self.jobs, self.credentials, self.devices = [], [], []
+        self.jobs, self.credentials, self.devices, self.views = [], [], [], []
 
     @staticmethod
     def _match(row, params):
@@ -46,7 +46,7 @@ class FakeStore:
         table, _, query = path.partition("?")
         params = dict(item.split("=", 1) for item in query.split("&") if "=" in item)
         rows = {"nrc_cloud_credentials": self.credentials, "nrc_sync_devices": self.devices,
-                "nrc_lookup_jobs": self.jobs}[table]
+                "nrc_lookup_jobs": self.jobs, "nrc_subtree_views": self.views}[table]
         if method == "POST":
             row = {"id": str(uuid.uuid4()), "status": "QUEUED", "device_id": None, "result": None, "error": None,
                    "claimed_at": None, "created_at": datetime.now(timezone.utc).isoformat(), **body}
@@ -259,6 +259,18 @@ class LookupJobTests(unittest.TestCase):
         taken = self.claim(ALICE, ALICE_PC, version=self.SUBTREE_PC).get_json()["job"]
         self.assertEqual((taken["id"], taken["kind"], taken["userId"], taken["rankCd"]),
                          (created["id"], "subtree", "928695", "10"))
+
+    def test_finished_subtree_is_saved_as_a_view(self):
+        self.add_pc(ALICE_PC, ALICE, version=self.SUBTREE_PC)
+        created = self.request_subtree().get_json()
+        self.claim(ALICE, ALICE_PC, version=self.SUBTREE_PC)
+        result = {"sourceAccountId": "acct1", "rootId": "928695", "rootName": "김문경",
+                  "rstLst": [{"userId": "928695"}], "members": [], "total": 1, "salesCount": 0}
+        done = self.post("/worker/lookup/complete", ALICE, {"deviceId": ALICE_PC, "jobId": created["id"], "result": result})
+        self.assertEqual(done.status_code, 200)
+        self.assertEqual(len(self.store.views), 1)
+        view = self.store.views[0]
+        self.assertEqual((view["owner_id"], view["root_id"], view["root_name"]), (ALICE, "928695", "김문경"))
 
     def test_member_job_keeps_its_old_shape(self):
         self.add_pc(ALICE_PC, ALICE)

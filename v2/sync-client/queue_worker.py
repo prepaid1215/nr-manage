@@ -18,7 +18,7 @@ from platform_paths import data_root, is_mac_install
 
 import keyring
 import scraper as scraper_module
-from scraper import run_combined, run_member_lookup, run_subtree_lookup
+from scraper import NrcSession, run_combined, run_member_lookup, run_subtree_lookup
 from work_guard import ACTIVITY
 from sync_version import COLLECTOR_VERSION
 
@@ -333,6 +333,9 @@ def claim_job():
 
 
 LOOKUP_POLL_SECONDS = 6  # 찾기 작업 확인 간격. 요청자 본인 PC 우선 15초 안에 충분히 한 번은 확인한다.
+LOOKUP_WARM_POLL_SECONDS = 2  # 로그인된 화면을 열어 둔 동안은 다음 찾기·계보 작업을 더 자주 확인한다.
+# 찾기·계보 작업이 이어질 때 NRC에 한 번만 로그인한다(2분 쉬면 닫음). worker_loop 스레드에서만 쓴다.
+LOOKUP_SESSION = NrcSession()
 _lookup_state = {"checkedAt": 0.0}
 
 
@@ -345,7 +348,8 @@ def claim_lookup_job():
     device = _load_device()
     if not device or device.get("revoked"):
         return None
-    if time.time() - _lookup_state["checkedAt"] < LOOKUP_POLL_SECONDS:
+    interval = LOOKUP_WARM_POLL_SECONDS if LOOKUP_SESSION.warm else LOOKUP_POLL_SECONDS
+    if time.time() - _lookup_state["checkedAt"] < interval:
         return None
     _lookup_state["checkedAt"] = time.time()
     try:
@@ -371,12 +375,12 @@ def process_lookup_job(job):
             # 내 계보도 "10단계 밖 하위 보기": 산하 회원 한 명을 기준으로 계보와 매출을 가져온다.
             found = run_subtree_lookup(
                 str(job.get("userId") or ""), str(job.get("rankCd") or ""), str(job.get("name") or ""),
-                str(credentials["loginId"]), str(credentials["password"]),
+                str(credentials["loginId"]), str(credentials["password"]), session=LOOKUP_SESSION,
             )
         else:
             found = run_member_lookup(
                 str(job.get("name") or ""), str(credentials["loginId"]), str(credentials["password"]),
-                str(job.get("payDate") or "") or None,
+                str(job.get("payDate") or "") or None, session=LOOKUP_SESSION,
             )
         result = {"sourceAccountId": job.get("sourceAccountId") or credentials.get("loginId"), **found}
     except ValueError as exc:
@@ -515,11 +519,14 @@ def worker_loop():
             with ACTIVITY.activity():
                 lookup = claim_lookup_job()
                 if lookup:
-                    # 회원 찾기는 수집 사이에 끼워 처리한다. 끝나면 바로 다음 반복으로 넘어간다.
+                    # 회원 찾기는 수집 사이에 끼워 처리한다. 끝나면 바로 다음 찾기 작업이 있는지 본다(로그인 화면 재사용).
                     process_lookup_job(lookup)
+                    _lookup_state["checkedAt"] = 0.0
                     continue
+                LOOKUP_SESSION.close_if_idle()
                 job = claim_job()
                 if job:
+                    LOOKUP_SESSION.close()  # 매출 수집은 자기 브라우저를 연다. 열어 둔 찾기 화면은 닫아 메모리를 비운다.
                     log_event(f"작업 배정받음: 작업 {str(job.get('id'))[:8]} · 계정 {job.get('sourceAccountId')}")
                     try:
                         process_job(job)

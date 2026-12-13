@@ -18,7 +18,7 @@ import requests
 from cryptography.fernet import Fernet, InvalidToken
 from flask import Flask, Response, jsonify, redirect, request, send_from_directory
 from account_recovery import SupabaseRecoveryStore, create_recovery_blueprint
-from lookup_jobs import create_lookup_blueprint
+from lookup_jobs import create_lookup_blueprint, refresh_subtrees
 from recharge_push import create_recharge_push_blueprint
 
 import scraper as scraper_module
@@ -692,6 +692,23 @@ def capture_daily_metrics_once_per_day():
     _last_metrics_day = today
 
 
+_last_subtree_day = None
+_last_subtree_attempt = 0.0
+
+
+def refresh_subtrees_once_per_day():
+    """한국시간 7시 이후 하루 한 번, 오래된 사람별 계보도를 다시 가져오는 작업을 만든다(수집 PC가 차례로 처리)."""
+    global _last_subtree_day, _last_subtree_attempt
+    now_kst = datetime.now(timezone(timedelta(hours=9)))
+    if now_kst.hour < 7 or _last_subtree_day == now_kst.date():
+        return
+    if time.time() - _last_subtree_attempt < 600:
+        return
+    _last_subtree_attempt = time.time()
+    refresh_subtrees(admin_request, lambda: _wake_event.set())
+    _last_subtree_day = now_kst.date()
+
+
 def worker_loop():
     while True:
         try:
@@ -704,6 +721,11 @@ def worker_loop():
             except Exception as exc:
                 # 아직 SQL(RUN_051)이 적용되지 않았거나 일시 오류여도 수집 배정은 계속한다.
                 worker_state.update(error=f"일별 실적 기록 오류: {exc}")
+            try:
+                refresh_subtrees_once_per_day()
+            except Exception as exc:
+                # 표(20261213090000_subtree_views.sql)가 아직 없거나 일시 오류여도 수집 배정은 계속한다.
+                worker_state.update(error=f"계보도 자동 갱신 오류: {exc}")
             if RUN_BROWSER_WORKER:
                 job = claim_job()
                 if job:

@@ -48,3 +48,13 @@ await assert.rejects(
 );
 
 console.log("Subtree view tests passed.");
+{
+  const { mergeViews } = await import("../js/subtree-view.js");
+  const a = [{ rootId: "1", fetchedAt: "2026-12-13T01:00:00Z", tag: "local" }, { rootId: "2", fetchedAt: "2026-12-12T00:00:00Z" }];
+  const b = [{ rootId: "1", fetchedAt: "2026-12-14T01:00:00Z", tag: "server" }, { rootId: "3", fetchedAt: "2026-12-11T00:00:00Z" }];
+  const merged = mergeViews(a, b);
+  assert.deepEqual(merged.map((v) => v.rootId), ["1", "2", "3"]);
+  assert.equal(merged[0].tag, "server", "같은 사람은 더 최근 것");
+  assert.equal(mergeViews(a, b, 2).length, 2);
+  console.log("Merge views tests passed.");
+}

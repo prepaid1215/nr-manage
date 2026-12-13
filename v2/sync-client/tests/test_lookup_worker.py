@@ -73,7 +73,7 @@ class ProcessLookupTests(unittest.TestCase):
         found = {"name": "홍길동", "payDate": "20261130", "total": 12, "members": [{"role": "본"}]}
         lookup = mock.Mock(return_value=found)
         coordinator = self.run_job(lookup)
-        lookup.assert_called_once_with("홍길동", "acct1", "pw-secret", "20261130")
+        lookup.assert_called_once_with("홍길동", "acct1", "pw-secret", "20261130", session=worker.LOOKUP_SESSION)
         coordinator.assert_called_once_with("/worker/lookup/complete", {
             "deviceId": DEVICE["id"], "jobId": JOB["id"], "result": {"sourceAccountId": "acct1", **found}})
 
@@ -112,7 +112,7 @@ class ProcessLookupTests(unittest.TestCase):
                 mock.patch.object(worker, "run_member_lookup", member), \
                 mock.patch.object(worker, "_coordinator", coordinator):
             worker.process_lookup_job(job)
-        subtree.assert_called_once_with("928695", "10", "김문경", "acct1", "pw-secret")
+        subtree.assert_called_once_with("928695", "10", "김문경", "acct1", "pw-secret", session=worker.LOOKUP_SESSION)
         member.assert_not_called()
         coordinator.assert_called_once_with("/worker/lookup/complete", {
             "deviceId": DEVICE["id"], "jobId": JOB["id"], "result": {"sourceAccountId": "acct1", **found}})

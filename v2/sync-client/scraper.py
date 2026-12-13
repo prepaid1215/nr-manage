@@ -1008,27 +1008,111 @@ def subtree_member_sales(page, rows, limit=200, budget_seconds=150):
     return members
 
 
+class NrcSession:
+    """찾기·계보 작업이 이어질 때 NRC 로그인을 한 번만 하도록 로그인된 브라우저를 잠시 열어 둔다.
+
+    같은 NRC 계정의 작업이 IDLE_SECONDS 안에 다시 오면 그 페이지를 그대로 쓴다(로그인·브라우저 시작 생략).
+    다른 계정이거나 오래 쉬었으면 닫고 새로 연다. 열어 둔 페이지로 실패하면(세션 만료 등) 한 번 새로 로그인해
+    다시 시도한다. 입력이 잘못된 경우(ValueError)는 다시 하지 않는다. 한 스레드(수집 대기열)에서만 쓴다.
+    """
+
+    IDLE_SECONDS = 120
+
+    def __init__(self, launcher=None, login_fn=None):
+        self._launcher = launcher or (lambda: sync_playwright().start())
+        self._login = login_fn or login
+        self._pw = self._browser = self._page = None
+        self.login_id = None
+        self.last_used = 0.0
+        self.logins = 0
+
+    @property
+    def warm(self):
+        return self._page is not None and time.time() - self.last_used < self.IDLE_SECONDS
+
+    def close(self):
+        for closer in (lambda: self._browser and self._browser.close(), lambda: self._pw and self._pw.stop()):
+            try:
+                closer()
+            except Exception:
+                pass
+        self._pw = self._browser = self._page = None
+        self.login_id = None
+
+    def close_if_idle(self):
+        if self._page is not None and not self.warm:
+            self.close()
+
+    def _open(self, login_id, password):
+        self.close()
+        self._pw = self._launcher()
+        self._browser = self._pw.chromium.launch(headless=True)
+        self._page = self._browser.new_page()
+        self._login(self._page, login_id, password)
+        self.login_id = login_id
+        self.logins += 1
+
+    def run(self, login_id, password, work):
+        fresh = False
+        if not (self.warm and self.login_id == login_id):
+            self._open(login_id, password)
+            fresh = True
+        else:
+            print("♻️ 로그인된 NRC 화면을 이어서 씁니다")
+        try:
+            result = work(self._page)
+        except ValueError:
+            self.last_used = time.time()
+            raise
+        except Exception:
+            if fresh:
+                self.close()
+                raise
+            print("↻ 이어 쓰던 NRC 화면에서 실패해 다시 로그인합니다")
+            self._open(login_id, password)
+            try:
+                result = work(self._page)
+            except ValueError:
+                self.last_used = time.time()
+                raise
+            except Exception:
+                self.close()
+                raise
+        self.last_used = time.time()
+        return result
+
+
+def _subtree_result(page, user_id, rank_cd, user_name, depth):
+    rows, pay_date = scrape_subtree(page, user_id, rank_cd, user_name, depth)
+    print(f"🌳 기준 회원 {user_id} 계보 {len(rows)}명")
+    members = subtree_member_sales(page, rows)
+    return {'kind': 'subtree', 'rootId': str(rows[0]['userId']), 'rootName': rows[0].get('userName', ''),
+            'payDate': pay_date, 'depth': int(depth), 'rstLst': rows, 'members': members,
+            'salesCount': len(members), 'total': len(rows)}
+
+
 @collection_activity
-def run_subtree_lookup(user_id, rank_cd, user_name, login_id, password, depth=10):
-    """NRC에 로그인해 산하 회원 한 명을 기준으로 계보(10단계)와 매출을 가져온다. 저장·업로드는 하지 않는다."""
+def run_subtree_lookup(user_id, rank_cd, user_name, login_id, password, depth=10, session=None):
+    """NRC에 로그인해 산하 회원 한 명을 기준으로 계보(10단계)와 매출을 가져온다. 저장·업로드는 하지 않는다.
+    session(NrcSession)을 주면 로그인된 화면을 이어 쓴다."""
+    if session is not None:
+        return session.run(login_id, password, lambda page: _subtree_result(page, user_id, rank_cd, user_name, depth))
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
         page = browser.new_page()
         try:
             login(page, login_id, password)
-            rows, pay_date = scrape_subtree(page, user_id, rank_cd, user_name, depth)
-            print(f"🌳 기준 회원 {user_id} 계보 {len(rows)}명")
-            members = subtree_member_sales(page, rows)
-            return {'kind': 'subtree', 'rootId': str(rows[0]['userId']), 'rootName': rows[0].get('userName', ''),
-                    'payDate': pay_date, 'depth': int(depth), 'rstLst': rows, 'members': members,
-                    'salesCount': len(members), 'total': len(rows)}
+            return _subtree_result(page, user_id, rank_cd, user_name, depth)
         finally:
             browser.close()
 
 
 @collection_activity
-def run_member_lookup(name, login_id, password, pay_date=None):
-    """NRC에 로그인해 이름으로 산하 회원을 찾고 매출 데이터를 돌려준다. 저장·업로드는 하지 않는다."""
+def run_member_lookup(name, login_id, password, pay_date=None, session=None):
+    """NRC에 로그인해 이름으로 산하 회원을 찾고 매출 데이터를 돌려준다. 저장·업로드는 하지 않는다.
+    session(NrcSession)을 주면 로그인된 화면을 이어 쓴다."""
+    if session is not None:
+        return session.run(login_id, password, lambda page: lookup_member_sales(page, name, pay_date))
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
         page = browser.new_page()

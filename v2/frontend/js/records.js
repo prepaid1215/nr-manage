@@ -3,7 +3,7 @@ import { supabase } from "./supabase.js?v=20260829-34";
 import { lineChildren, subtreeGroups, splitNames, resolveNames, closingRound, withDeltas, toPeopleCsv, labelCodes, groupPeople, personValue, GRID_METRICS, monthDates, nextDate, buildGrid, toGridCsv, matchPeople, trackedPeople, kstDate, snapshotRows, withProvisional, finalPreviewRows, FINAL_RULE_START, closingRound as closingRoundOf, moveCode, dropCode, weekSummaries, lineNames } from "./records-logic.js?v=20261213-20";
 import { recordSetupCard } from "./record-setup.js?v=20261213-15";
 import { growthPane } from "./growth-view.js?v=20261213-11";
-import { savedViewsKey, loadViews, saveViews, upsertView, enqueueSubtrees } from "./subtree-view.js?v=20261213-20";
+import { savedViewsKey, loadViews, saveViews, upsertView, enqueueSubtrees, syncViewsFromServer } from "./subtree-view.js?v=20261213-21";
 import { buildSeries, signalFor, lineAssessment, DAILY_RULE, lastDay as monthLast } from "./growth-logic.js?v=20261213-10";
 
 // 기록 탭: 매일 저장된 코드별 대실적·소실적·실회선을 날짜별로 보고 엑셀(CSV)로 내려받는다.
@@ -833,6 +833,7 @@ export async function recordsPage(root, me, tools = {}) {
     // 가져온 계보는 내 계보도와 같은 저장소(최근 5개)에 넣어 두어 다시 가져오지 않고 쓸 수 있다.
     const TRACK_LIMIT = 150; // 수집기가 한 번에 조회하는 등록 코드 수(scrape_tracked_members limit)
     const subKey = savedViewsKey(me.id);
+    syncViewsFromServer(me.id); // 서버에 보관된 계보도도 이름 찾기(resolveNames)·라인 탭에 쓰도록 합친다
     const sub = { view: null, picked: new Set(), busy: false };
     const subTaken = () => new Set([...groupPeople(state.rows).people.map((p) => p.code), ...state.rows.map((r) => String(r.user_id)), ...state.tracked.map((r) => String(r.group_id || r.user_id)), ...state.tracked.map((r) => String(r.user_id))]);
     const subCandidates = () => {

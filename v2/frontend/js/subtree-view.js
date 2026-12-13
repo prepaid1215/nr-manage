@@ -30,6 +30,90 @@ export function viewFromResult(result, member = {}) {
   };
 }
 
+// ---- 서버 보관(nrc_subtree_views, 20261213090000_subtree_views.sql) ----
+// 수집 PC가 계보 작업을 끝내면 서버가 저장하고, 매일 자동으로 다시 가져온다. 화면은 서버 것과 이 브라우저 것을 합쳐
+// (같은 사람은 더 최근 것) 이 브라우저에도 저장하고, 브라우저에만 있던 것은 서버에 올린다. 표가 없으면 조용히 브라우저만 쓴다.
+export function viewFromRow(row) {
+  return {
+    rootId: String(row.root_id),
+    rootName: row.root_name || "",
+    rankCd: row.rank_cd || "",
+    sourceAccountId: row.source_account_id || "",
+    fetchedAt: row.fetched_at,
+    payDate: row.pay_date || "",
+    total: Number(row.total || (row.rst_lst || []).length),
+    salesCount: Number(row.sales_count ?? (row.members || []).length),
+    rstLst: row.rst_lst || [],
+    members: row.members || [],
+  };
+}
+function rowFromView(meId, v) {
+  return {
+    owner_id: meId,
+    source_account_id: v.sourceAccountId || "",
+    root_id: String(v.rootId),
+    root_name: v.rootName || "",
+    rank_cd: v.rankCd || null,
+    pay_date: v.payDate || null,
+    total: Number(v.total || v.rstLst.length),
+    sales_count: Number(v.salesCount || 0),
+    rst_lst: v.rstLst,
+    members: v.members || [],
+    fetched_at: v.fetchedAt || new Date().toISOString(),
+  };
+}
+// 같은 기준 회원은 더 최근에 가져온 것 하나만, 최근 것부터 keep개.
+export function mergeViews(a, b, keep = KEEP) {
+  const best = new Map();
+  for (const v of [...(a || []), ...(b || [])]) {
+    const id = String(v.rootId);
+    const old = best.get(id);
+    if (!old || String(v.fetchedAt || "") > String(old.fetchedAt || "")) best.set(id, v);
+  }
+  return [...best.values()].sort((x, y) => String(y.fetchedAt || "").localeCompare(String(x.fetchedAt || ""))).slice(0, keep);
+}
+// supabase 모듈은 필요할 때만 불러온다(이 파일을 Node 테스트에서도 읽을 수 있게).
+const db = async () => (await import("./supabase.js?v=20260829-34")).supabase;
+let syncing = null;
+export function syncViewsFromServer(meId) {
+  if (!meId) return Promise.resolve(false);
+  if (syncing) return syncing;
+  syncing = (async () => {
+    try {
+      const supabase = await db();
+      const { data, error } = await supabase.from("nrc_subtree_views").select("*").eq("owner_id", meId).order("fetched_at", { ascending: false }).limit(KEEP);
+      if (error) throw error;
+      const key = savedViewsKey(meId);
+      const local = loadViews(key);
+      const server = (data || []).map(viewFromRow);
+      const onServer = new Map(server.map((v) => [String(v.rootId), v]));
+      const upload = local.filter((v) => {
+        const s = onServer.get(String(v.rootId));
+        return !s || String(v.fetchedAt || "") > String(s.fetchedAt || "");
+      });
+      if (upload.length) {
+        try {
+          await supabase.from("nrc_subtree_views").upsert(upload.map((v) => rowFromView(meId, v)), { onConflict: "owner_id,source_account_id,root_id" });
+        } catch {}
+      }
+      saveViews(key, mergeViews(server, local));
+      emit();
+      return true;
+    } catch {
+      return false; // 표가 아직 없음(SQL 적용 전) 등: 브라우저 저장만 쓴다.
+    } finally {
+      syncing = null;
+    }
+  })();
+  return syncing;
+}
+export async function deleteViewOnServer(meId, view) {
+  try {
+    const supabase = await db();
+    await supabase.from("nrc_subtree_views").delete().eq("owner_id", meId).eq("root_id", String(view.rootId)).eq("source_account_id", view.sourceAccountId || "");
+  } catch {}
+}
+
 // ---- 계보도 가져오기 대기열(앱 전체에서 하나) ----
 // 기록 탭에 사람을 추가하면 그 사람마다 아래 10단계 계보를 차례로 가져와 내 계보도에 쌓는다. 화면을 옮겨도 계속된다(앱을 닫으면 멈춤).
 // 오늘 이미 가져온 사람은 건너뛴다(force면 다시). 진행이 바뀔 때마다 window에 "nrc-subtree-queue" 이벤트를 보낸다.
@@ -315,6 +399,8 @@ export function subtreeCard(host, me, tools = {}) {
     }
     const drop = t.closest("[data-st-drop]");
     if (drop) {
+      const gone = views.find((v) => String(v.rootId) === drop.dataset.stDrop);
+      if (gone) deleteViewOnServer(me.id, gone);
       views = views.filter((v) => String(v.rootId) !== drop.dataset.stDrop);
       saveViews(key, views);
       if (current && String(current.rootId) === drop.dataset.stDrop) {
@@ -401,4 +487,5 @@ export function subtreeCard(host, me, tools = {}) {
   window.addEventListener("nrc-subtree-queue", onQueue);
   showQueue();
   draw();
+  syncViewsFromServer(me.id); // 서버에 보관된 계보도(다른 PC에서 가져온 것·매일 자동 갱신된 것)를 합친다
 }
