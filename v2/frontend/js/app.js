@@ -1,3 +1,4 @@
+import { maskNo } from "./member-no.js?v=20261213-11";
 import {
   supabase,
   signUp,
@@ -17,18 +18,18 @@ import {
 } from "./checklist.js?v=20260906-31";
 import { educationPage, educationGo, eduSubHtml } from "./education.js?v=20261128-3";
 import { closingPage, commissionPage } from "./finance.js?v=20261212-9";
-import { performancePage } from "./performance.js?v=20261128-1";
-import { manualClosePage } from "./manual-close.js?v=20261130-3";
-import { customTreePage } from "./custom-tree.js?v=20261213-8";
-import { closingLabPage } from "./closing-lab.js?v=20261130-3";
-import { recordsPage } from "./records.js?v=20261213-10";
+import { performancePage } from "./performance.js?v=20261213-11";
+import { manualClosePage } from "./manual-close.js?v=20261213-11";
+import { customTreePage } from "./custom-tree.js?v=20261213-11";
+import { closingLabPage } from "./closing-lab.js?v=20261213-11";
+import { recordsPage } from "./records.js?v=20261213-11";
 import { scheduleTimeNote, missingRecordSchedules, scheduleKind } from "./schedule-hint.js?v=20261212-5";
 import { teamPage } from "./team.js?v=20261101-10";
 import { localDate, monthRange } from "./date.js?v=20260829-25";
-import { weekAt, weekDashboard, monthDates, nextDate, kstDate } from "./records-logic.js?v=20261128-3";
+import { weekAt, weekDashboard, monthDates, nextDate, kstDate } from "./records-logic.js?v=20261213-11";
 import { memberLineMetrics } from "./line-metrics.js?v=20261108-2";
 import { friendlyError } from "./errors.js?v=20260830-1";
-import { adminPage, isAppAdmin } from "./admin.js?v=20261213-8";
+import { adminPage, isAppAdmin } from "./admin.js?v=20261213-11";
 import { runQueuedLookup } from "./lookup-queue.js?v=20261130-1";
 import { installShiftWheelZoom } from "./tree-zoom.js?v=20261213-9";
 // 계보도가 있는 모든 화면: Shift + 마우스 휠로 확대·축소(tree-zoom.js).
@@ -629,7 +630,7 @@ async function organization() {
         ? filtered
             .map(
               (item) =>
-                `<article class="org-member" style="--depth:${Math.min(Number(item.lv) || 0, 10)}"><div class="org-person"><span class="depth-badge">${Number(item.lv) || 0}</span><div><b>${safe(item.userName || "이름 없음")}</b><small>${safe(item.userId)} · ${safe(item.rankName || "회원")} / ${safe(item.rankMaxName || "회원")}</small></div></div><div class="org-nv"><span>본인 NV<b>${number(item.ordPv)}</b></span><span>대실적<b>${number(item.maxPv)}</b></span><span>소실적<b>${number(item.minPv)}</b></span></div></article>`,
+                `<article class="org-member" style="--depth:${Math.min(Number(item.lv) || 0, 10)}"><div class="org-person"><span class="depth-badge">${Number(item.lv) || 0}</span><div><b>${safe(item.userName || "이름 없음")}</b><small>${safe(maskNo(item.userId))} · ${safe(item.rankName || "회원")} / ${safe(item.rankMaxName || "회원")}</small></div></div><div class="org-nv"><span>본인 NV<b>${number(item.ordPv)}</b></span><span>대실적<b>${number(item.maxPv)}</b></span><span>소실적<b>${number(item.minPv)}</b></span></div></article>`,
             )
             .join("")
         : '<p class="help">검색 결과가 없습니다.</p>';
@@ -734,11 +735,11 @@ async function organizationTree() {
     $("orgSummary").innerHTML =
       `<article><span>전체 회원</span><b>${rows.length.toLocaleString()}명</b></article><article><span>최대 단계</span><b>${maxDepth}단계</b></article><article><span>활동 회원</span><b>${rows.filter((item) => String(item.status) === "1" && !item.dormant).length.toLocaleString()}명</b></article>`;
     const node = (item) =>
-      `<li><button class="genealogy-node" data-member="${safe(item.userId)}" type="button"><span class="depth-badge">${Number(item.lv) || 0}</span><span><b>${safe(item.userName || "이름 없음")}</b><small>${safe(item.userId)} · ${safe(item.rankName || "회원")}</small></span><em>${number(item.ordPv)} NV</em></button>${(children.get(String(item.userId)) || []).length ? `<ul>${(children.get(String(item.userId)) || []).map(node).join("")}</ul>` : ""}</li>`;
+      `<li><button class="genealogy-node" data-member="${safe(item.userId)}" type="button"><span class="depth-badge">${Number(item.lv) || 0}</span><span><b>${safe(item.userName || "이름 없음")}</b><small>${safe(maskNo(item.userId))} · ${safe(item.rankName || "회원")}</small></span><em>${number(item.ordPv)} NV</em></button>${(children.get(String(item.userId)) || []).length ? `<ul>${(children.get(String(item.userId)) || []).map(node).join("")}</ul>` : ""}</li>`;
     const openDetail = (item) => {
       const parent = byId.get(String(item.ppId || ""));
       $("memberDetail").innerHTML =
-        `<table class="detail-table"><tbody><tr><th>성명</th><td>${safe(item.userName || "—")}</td><th>회원번호</th><td>${safe(item.userId || "—")}</td></tr><tr><th>현재직급</th><td>${safe(item.rankName || "회원")}</td><th>인증직급</th><td>${safe(item.rankMaxName || "회원")}</td></tr><tr><th>본인매출 NV</th><td>${number(item.ordPv)}</td><th>정산 적용 NV</th><td>${number(item.ordPv)}</td></tr><tr><th>대실적(실시간)</th><td>${number(item.maxPv)}</td><th>소실적(실시간)</th><td>${number(item.minPv)}</td></tr><tr><th>상위회원</th><td>${parent ? safe(parent.userName) : "—"}</td><th>계보 단계</th><td>${Number(item.lv) || 0}단계</td></tr><tr><th>활동 상태</th><td>${item.dormant ? "휴면" : String(item.status) === "1" ? "활동" : "비활동"}</td><th>가입일</th><td>${safe(item.regDate || "—")}</td></tr></tbody></table><p class="detail-note">※ 현재 수집 JSON에 존재하는 값만 표시합니다.</p>`;
+        `<table class="detail-table"><tbody><tr><th>성명</th><td>${safe(item.userName || "—")}</td><th>회원번호</th><td>${safe(maskNo(item.userId || "—"))}</td></tr><tr><th>현재직급</th><td>${safe(item.rankName || "회원")}</td><th>인증직급</th><td>${safe(item.rankMaxName || "회원")}</td></tr><tr><th>본인매출 NV</th><td>${number(item.ordPv)}</td><th>정산 적용 NV</th><td>${number(item.ordPv)}</td></tr><tr><th>대실적(실시간)</th><td>${number(item.maxPv)}</td><th>소실적(실시간)</th><td>${number(item.minPv)}</td></tr><tr><th>상위회원</th><td>${parent ? safe(parent.userName) : "—"}</td><th>계보 단계</th><td>${Number(item.lv) || 0}단계</td></tr><tr><th>활동 상태</th><td>${item.dormant ? "휴면" : String(item.status) === "1" ? "활동" : "비활동"}</td><th>가입일</th><td>${safe(item.regDate || "—")}</td></tr></tbody></table><p class="detail-note">※ 현재 수집 JSON에 존재하는 값만 표시합니다.</p>`;
       $("memberDialog").showModal();
     };
     const bindNodes = () =>
@@ -764,7 +765,7 @@ async function organizationTree() {
             .includes(query) || String(item.userId || "").includes(query),
       );
       $("genealogy").innerHTML = matches.length
-        ? `<div class="genealogy-search">${matches.map((item) => `<button class="genealogy-node" data-member="${safe(item.userId)}" type="button"><span class="depth-badge">${Number(item.lv) || 0}</span><span><b>${safe(item.userName || "이름 없음")}</b><small>${safe(item.userId)} · ${safe(item.rankName || "회원")}</small></span><em>${number(item.ordPv)} NV</em></button>`).join("")}</div>`
+        ? `<div class="genealogy-search">${matches.map((item) => `<button class="genealogy-node" data-member="${safe(item.userId)}" type="button"><span class="depth-badge">${Number(item.lv) || 0}</span><span><b>${safe(item.userName || "이름 없음")}</b><small>${safe(maskNo(item.userId))} · ${safe(item.rankName || "회원")}</small></span><em>${number(item.ordPv)} NV</em></button>`).join("")}</div>`
         : '<p class="help">검색 결과가 없습니다.</p>';
       bindNodes();
     };
@@ -897,7 +898,7 @@ async function organizationDashboard(targetOwner) {
             ? "회원 상세 응답"
             : "해당 회원 계정 수집 필요";
       $("memberDetailInline").innerHTML =
-        `<table class="detail-table inline"><tbody><tr><th>성명</th><td>${safe(item.userName || "—")}</td><th>회원번호</th><td>${safe(item.userId || "—")}</td></tr><tr><th>현재직급</th><td>${safe(item.rankName || "회원")}</td><th>인증직급</th><td>${safe(item.rankMaxName || "회원")}</td></tr><tr><th>본인매출 NV</th><td>${number(item.ordPv)}</td><th>정산 적용 NV</th><td>${number(item.ordPv)}</td></tr><tr><th>대실적(실시간)</th><td>${number(item.maxPv)}</td><th>소실적(실시간)</th><td>${number(item.minPv)}</td></tr><tr><th>소비자 총회선</th><td>${detailTotal == null ? "해당 계정 수집 필요" : `${number(detailTotal)}회선`}</td><th>실회선</th><td>${metrics.real == null ? "미수집" : `${number(metrics.real)}회선`}</td></tr><tr><th>본인 매출 회선</th><td>${metrics.own == null ? "미수집" : `${number(metrics.own)}회선`}</td><th>정기배송 회선</th><td>${metrics.delivery == null ? "미수집" : `${number(metrics.delivery)}회선`}</td></tr><tr><th>KT / LG 회선</th><td>${detailKt == null || detailLg == null ? "회선 목록 미수집" : `${number(detailKt)} / ${number(detailLg)}`}</td><th>계보 단계</th><td>${Number(item.lv) || 0}단계</td></tr><tr><th>상위회원</th><td>${parent ? safe(parent.userName) : "—"}</td><th>활동 상태</th><td>${item.dormant ? "휴면" : String(item.status) === "1" ? "활동" : "비활동"}</td></tr><tr><th>가입일</th><td>${safe(item.regDate || "—")}</td><th>수집 기준</th><td>${lineSource}</td></tr></tbody></table><p class="detail-note">※ 총회선·실회선·본인 매출·정기배송은 회원 상세 조회 값입니다. KT/LG 구분은 수집한 회선 목록에 있는 회원만 표시합니다.</p>${metrics.needsCollectorUpdate ? `<p class="detail-note">회선 정보 갱신: <a href="${SYNC_DOWNLOAD}" target="_blank" rel="noopener">NRC Sync 새 버전</a>을 다시 실행한 뒤 매출받기를 눌러 주세요. 이전 자료의 확인되지 않은 0은 미수집으로 표시합니다.</p>` : ""}${item.userId !== String(me.member_no || "") ? `<div class="detail-actions"><button class="secondary compact" data-view-customers="${safe(item.userId)}" data-view-name="${safe(item.userName || "")}" type="button">이 사업자 고객 보기</button><button class="secondary compact" data-view-tree="${safe(item.userId)}" data-view-name="${safe(item.userName || "")}" type="button">이 사업자 계보 보기</button></div>` : ""}`;
+        `<table class="detail-table inline"><tbody><tr><th>성명</th><td>${safe(item.userName || "—")}</td><th>회원번호</th><td>${safe(maskNo(item.userId || "—"))}</td></tr><tr><th>현재직급</th><td>${safe(item.rankName || "회원")}</td><th>인증직급</th><td>${safe(item.rankMaxName || "회원")}</td></tr><tr><th>본인매출 NV</th><td>${number(item.ordPv)}</td><th>정산 적용 NV</th><td>${number(item.ordPv)}</td></tr><tr><th>대실적(실시간)</th><td>${number(item.maxPv)}</td><th>소실적(실시간)</th><td>${number(item.minPv)}</td></tr><tr><th>소비자 총회선</th><td>${detailTotal == null ? "해당 계정 수집 필요" : `${number(detailTotal)}회선`}</td><th>실회선</th><td>${metrics.real == null ? "미수집" : `${number(metrics.real)}회선`}</td></tr><tr><th>본인 매출 회선</th><td>${metrics.own == null ? "미수집" : `${number(metrics.own)}회선`}</td><th>정기배송 회선</th><td>${metrics.delivery == null ? "미수집" : `${number(metrics.delivery)}회선`}</td></tr><tr><th>KT / LG 회선</th><td>${detailKt == null || detailLg == null ? "회선 목록 미수집" : `${number(detailKt)} / ${number(detailLg)}`}</td><th>계보 단계</th><td>${Number(item.lv) || 0}단계</td></tr><tr><th>상위회원</th><td>${parent ? safe(parent.userName) : "—"}</td><th>활동 상태</th><td>${item.dormant ? "휴면" : String(item.status) === "1" ? "활동" : "비활동"}</td></tr><tr><th>가입일</th><td>${safe(item.regDate || "—")}</td><th>수집 기준</th><td>${lineSource}</td></tr></tbody></table><p class="detail-note">※ 총회선·실회선·본인 매출·정기배송은 회원 상세 조회 값입니다. KT/LG 구분은 수집한 회선 목록에 있는 회원만 표시합니다.</p>${metrics.needsCollectorUpdate ? `<p class="detail-note">회선 정보 갱신: <a href="${SYNC_DOWNLOAD}" target="_blank" rel="noopener">NRC Sync 새 버전</a>을 다시 실행한 뒤 매출받기를 눌러 주세요. 이전 자료의 확인되지 않은 0은 미수집으로 표시합니다.</p>` : ""}${item.userId !== String(me.member_no || "") ? `<div class="detail-actions"><button class="secondary compact" data-view-customers="${safe(item.userId)}" data-view-name="${safe(item.userName || "")}" type="button">이 사업자 고객 보기</button><button class="secondary compact" data-view-tree="${safe(item.userId)}" data-view-name="${safe(item.userName || "")}" type="button">이 사업자 계보 보기</button></div>` : ""}`;
       const resolveMemberProfile = async (memberNo) => {
         const { data: target } = await supabase
           .from("profiles")
@@ -972,7 +973,7 @@ async function organizationDashboard(targetOwner) {
             String(a.abPos || "").localeCompare(String(b.abPos || "")) ||
             String(a.userId).localeCompare(String(b.userId)),
         );
-      const content = `<span class="sales-summary"><b>${safe(item.userName || "이름 없음")} <small>(${safe(item.userId || "코드 없음")}) (${safe(item.rankName || "회원")})</small>${item.manualLink ? ' <i class="manual-link-badge">수동 연결</i>' : ""}</b><span>대실적 : <strong>${number(item.maxPv)}</strong></span><span>소실적 : <strong>${number(item.minPv)}</strong></span></span>`;
+      const content = `<span class="sales-summary"><b>${safe(item.userName || "이름 없음")} <small>(${safe(maskNo(item.userId || "코드 없음"))}) (${safe(item.rankName || "회원")})</small>${item.manualLink ? ' <i class="manual-link-badge">수동 연결</i>' : ""}</b><span>대실적 : <strong>${number(item.maxPv)}</strong></span><span>소실적 : <strong>${number(item.minPv)}</strong></span></span>`;
       if (!descendants.length) {
         return `<li><button class="family-node family-leaf" data-member="${safe(item.userId)}" type="button">${content}</button></li>`;
       }
@@ -990,7 +991,7 @@ async function organizationDashboard(targetOwner) {
           ),
         sub1 = branchTotal(descendants[0]),
         sub2 = branchTotal(descendants[1]),
-        content = `<b>${safe(item.userName || "이름 없음")}${item.manualLink ? ' <i class="manual-link-badge">수동</i>' : ""}</b><small>${safe(String(item.userId || "").slice(-6))} · ${safe(item.rankName || "회원")} / ${safe(item.rankMaxName || "회원")}</small><span class="family-own">본인 NV <strong>${number(item.ordPv)}</strong></span><span class="family-sales"><em>서브1 실적<strong>${number(sub1)}</strong></em><em>서브2 실적<strong>${number(sub2)}</strong></em>${sub1 >= sub2 ? `<em>대실적<strong>${number(item.maxPv)}</strong></em><em>소실적<strong>${number(item.minPv)}</strong></em>` : `<em>소실적<strong>${number(item.minPv)}</strong></em><em>대실적<strong>${number(item.maxPv)}</strong></em>`}</span>`;
+        content = `<b>${safe(item.userName || "이름 없음")}${item.manualLink ? ' <i class="manual-link-badge">수동</i>' : ""}</b><small>${safe(maskNo(item.userId))} · ${safe(item.rankName || "회원")} / ${safe(item.rankMaxName || "회원")}</small><span class="family-own">본인 NV <strong>${number(item.ordPv)}</strong></span><span class="family-sales"><em>서브1 실적<strong>${number(sub1)}</strong></em><em>서브2 실적<strong>${number(sub2)}</strong></em>${sub1 >= sub2 ? `<em>대실적<strong>${number(item.maxPv)}</strong></em><em>소실적<strong>${number(item.minPv)}</strong></em>` : `<em>소실적<strong>${number(item.minPv)}</strong></em><em>대실적<strong>${number(item.maxPv)}</strong></em>`}</span>`;
       return `<li><button class="family-node" data-member="${safe(item.userId)}" data-tree-focus type="button">${content}</button>${descendants.length ? `<ul>${descendants.map((child) => horizontalTreeNode(child, next)).join("")}</ul>` : ""}</li>`;
     };
     const render = () => {
@@ -1050,7 +1051,7 @@ async function organizationDashboard(targetOwner) {
             String(item.userId || "").includes(query)),
       );
       $("orgView").innerHTML =
-        `<div class="org-tree">${filtered.length ? filtered.map((item) => `<article class="org-member" style="--depth:${Math.min(Number(item.lv) || 0, 10)}"><div class="org-person"><span class="depth-badge">${Number(item.lv) || 0}</span><div><button class="member-name" data-member="${safe(item.userId)}" type="button">${safe(item.userName || "이름 없음")}</button><small>${safe(item.userId)} · ${safe(item.rankName || "회원")} / ${safe(item.rankMaxName || "회원")}</small></div></div><div class="org-nv"><span>본인 NV<b>${number(item.ordPv)}</b></span><span>대실적<b>${number(item.maxPv)}</b></span><span>소실적<b>${number(item.minPv)}</b></span></div></article>`).join("") : '<p class="help">검색 결과가 없습니다.</p>'}</div>`;
+        `<div class="org-tree">${filtered.length ? filtered.map((item) => `<article class="org-member" style="--depth:${Math.min(Number(item.lv) || 0, 10)}"><div class="org-person"><span class="depth-badge">${Number(item.lv) || 0}</span><div><button class="member-name" data-member="${safe(item.userId)}" type="button">${safe(item.userName || "이름 없음")}</button><small>${safe(maskNo(item.userId))} · ${safe(item.rankName || "회원")} / ${safe(item.rankMaxName || "회원")}</small></div></div><div class="org-nv"><span>본인 NV<b>${number(item.ordPv)}</b></span><span>대실적<b>${number(item.maxPv)}</b></span><span>소실적<b>${number(item.minPv)}</b></span></div></article>`).join("") : '<p class="help">검색 결과가 없습니다.</p>'}</div>`;
       bind();
     };
     const bindTreePan = () => {

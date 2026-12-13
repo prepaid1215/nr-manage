@@ -1,3 +1,4 @@
+import { maskNo } from "./member-no.js?v=20261213-11";
 import { supabase } from "./supabase.js?v=20260829-34";
 import {
   attachPerformanceSubtree,
@@ -21,7 +22,7 @@ import {
   salesTopUpForDeficit,
   sortMembersDeepestFirst,
 } from "./performance-calculator.js?v=20261031-4";
-import { boxTreeHtml } from "./box-tree.js?v=20261128-1";
+import { boxTreeHtml } from "./box-tree.js?v=20261213-11";
 import {
   addManualLink,
   loadManualLinks,
@@ -534,7 +535,7 @@ export async function performancePage(root) {
     const body = rows
       .map(
         (row) =>
-          `<tr>${td(`${safe(row.member_name || "")} (${safe(row.member_no)})`)}${td(
+          `<tr>${td(`${safe(row.member_name || "")} (${safe(maskNo(row.member_no))})`)}${td(
             safe(row.rank_name || ""),
           )}${td(mark(row))}</tr>`,
       )
@@ -996,7 +997,7 @@ export async function performancePage(root) {
     $("topMemberSelect").innerHTML = model.rows
       .map(
         (row) =>
-          `<option value="${safe(row.userId)}" ${String(row.userId) === plan.topMemberId ? "selected" : ""}>${safe(row.userName)} (${safe(row.userId)})</option>`,
+          `<option value="${safe(row.userId)}" ${String(row.userId) === plan.topMemberId ? "selected" : ""}>${safe(row.userName)} (${safe(maskNo(row.userId))})</option>`,
       )
       .join("");
     $("topMajor").value = plan.topMajorTarget;
@@ -1059,7 +1060,7 @@ export async function performancePage(root) {
       const childrenHtml = hasChildren
         ? `<div class="closing-tree-children" data-closing-tree-children="${safe(id)}" ${collapsed ? "hidden" : ""}>${children.map((child) => nodeHtml(child, level + 1, nextPath)).join("")}</div>`
         : "";
-      return `<div class="closing-selector-node" style="--closing-depth:${level}"><div class="closing-selector-row">${toggle}<article class="closing-member-setting"><label class="check">${checkbox}<span>${safe(row.userName)} <small>(${safe(id)}) · ${safe(row.rankName || "회원")}${isTop ? " · 최상위" : ""}</small></span></label>${targetInputs}</article></div>${childrenHtml}</div>`;
+      return `<div class="closing-selector-node" style="--closing-depth:${level}"><div class="closing-selector-row">${toggle}<article class="closing-member-setting"><label class="check">${checkbox}<span>${safe(row.userName)} <small>(${safe(maskNo(id))}) · ${safe(row.rankName || "회원")}${isTop ? " · 최상위" : ""}</small></span></label>${targetInputs}</article></div>${childrenHtml}</div>`;
     };
     container.innerHTML = nodeHtml(top, 0, new Set());
   };
@@ -1129,14 +1130,14 @@ export async function performancePage(root) {
             const nestedPlacement = balanced.result.placements[nestedIndex];
             const side =
               nestedIndex === balanced.result.majorIndex ? "대실적" : "소실적";
-            return `<span class="sale-hint">${side} ${fmt(balanced.result.deficits[nestedIndex])} NV 부족 → ${safe(nestedPlacement.target?.userName || "-")} (${safe(nestedPlacement.target?.userId || "-")})에 <b>${fmt(nestedTopUp.salesWon)}원</b> 입력 (+${fmt(nestedTopUp.addedNv)} NV)</span>`;
+            return `<span class="sale-hint">${side} ${fmt(balanced.result.deficits[nestedIndex])} NV 부족 → ${safe(nestedPlacement.target?.userName || "-")} (${safe(maskNo(nestedPlacement.target?.userId || "-"))})에 <b>${fmt(nestedTopUp.salesWon)}원</b> 입력 (+${fmt(nestedTopUp.addedNv)} NV)</span>`;
           })
           .join("")}<small>표시된 금액을 실제 매출에 입력한 뒤 다시 수집해 주세요.</small>`
       : "";
     const saleLine =
       balancedSaleLine ||
       (topUp.salesWon > 0
-        ? `<span class="sale-hint">매출 넣을 곳: ${safe(placement.target?.userName || "-")} (${safe(placement.target?.userId || "-")}) · ${fmt(topUp.salesWon)}원 → +${fmt(topUp.addedNv)} NV</span>`
+        ? `<span class="sale-hint">매출 넣을 곳: ${safe(placement.target?.userName || "-")} (${safe(maskNo(placement.target?.userId || "-"))}) · ${fmt(topUp.salesWon)}원 → +${fmt(topUp.addedNv)} NV</span>`
         : deficit > 0
           ? `<span class="sale-hint">${isMajor ? "대실적" : "소실적"} 라인 ${fmt(deficit)} NV 부족 · 매출을 넣을 수 있는 하위 코드를 확인하세요.</span>`
           : `<span>추가 매출이 필요 없습니다.</span>`);
@@ -1162,7 +1163,7 @@ export async function performancePage(root) {
             .join(", ")}</span>${sixty.alternatives
             .map(
               (id) =>
-                `<span class="sale-hint">${safe(model.byId.get(id)?.userName || "-")} (${safe(id)})</span>`,
+                `<span class="sale-hint">${safe(model.byId.get(id)?.userName || "-")} (${safe(maskNo(id))})</span>`,
             )
             .join("")}`
         : "";

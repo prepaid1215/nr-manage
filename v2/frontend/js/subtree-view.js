@@ -1,3 +1,4 @@
+import { maskNo } from "./member-no.js?v=20261213-11";
 // 내 계보도 "10단계 밖 하위 보기": NRC 계보도의 '회원명 검색'처럼 산하 회원 한 명을 맨 위에 두고
 // 그 아래 10단계를 NRC에서 가져와 박스 계보도로 보여 준다. 매일 수집은 나를 기준으로 10단계까지만 가져오므로
 // 그보다 깊은 조직은 이렇게 기준을 옮겨 가며 본다.
@@ -5,7 +6,7 @@
 //        fetchSubtree(member, account, onProgress) = 서버 대기열 kind='subtree' 작업(수집기 20261213 이상).
 // 가져온 결과는 이 브라우저에만 최근 5개까지 저장한다(서버 저장 없음).
 
-import { boxTreeHtml } from "./box-tree.js?v=20261128-1";
+import { boxTreeHtml } from "./box-tree.js?v=20261213-11";
 import { buildPerformanceModel } from "./performance-calculator.js?v=20261108-3";
 
 const safe = (value) =>
@@ -67,7 +68,7 @@ export function subtreeCard(host, me, tools = {}) {
   const drawSaved = () => {
     el("stSaved").innerHTML = views.length
       ? `<span class="help">가져온 기준:</span>${views
-          .map((v) => `<span class="rc-ptab${current && String(current.rootId) === String(v.rootId) ? " active" : ""}"><button type="button" data-st-open="${safe(v.rootId)}">${safe(v.rootName || v.rootId)} ${safe(v.rootId)}</button><button type="button" data-st-drop="${safe(v.rootId)}" title="목록에서 지우기">×</button></span>`)
+          .map((v) => `<span class="rc-ptab${current && String(current.rootId) === String(v.rootId) ? " active" : ""}"><button type="button" data-st-open="${safe(v.rootId)}">${safe(maskNo(v.rootName || v.rootId))} ${safe(maskNo(v.rootId))}</button><button type="button" data-st-drop="${safe(v.rootId)}" title="목록에서 지우기">×</button></span>`)
           .join("")}`
       : "";
   };
@@ -94,7 +95,7 @@ export function subtreeCard(host, me, tools = {}) {
       : "";
     const btn = 'class="secondary compact" style="width:auto;margin:0;white-space:nowrap"';
     const notes = Object.fromEntries(model.missingSalesIds.map((id) => [id, "매출 미수집"]));
-    box.innerHTML = `<div class="tree-focus-bar"><span>기준: <b>${safe(current.rootName || current.rootId)} ${safe(current.rootId)}</b>${focus !== String(current.rootId) ? ` → <b>${safe(focusRow?.userName || focus)} ${safe(focus)}</b>` : ""}</span><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${parentId && model.byId.has(parentId) ? `<button ${btn} id="stUp" type="button">상위로</button>` : ""}${focus !== String(current.rootId) ? `<button ${btn} id="stTop" type="button">맨 위로</button>` : ""}<button ${btn} id="stRefresh" type="button">다시 가져오기</button><span style="display:flex;gap:4px"><button ${btn} data-st-zoom="out" type="button" aria-label="축소">−</button><button ${btn} data-st-zoom="reset" type="button">${Math.round(zoom * 100)}%</button><button ${btn} data-st-zoom="in" type="button" aria-label="확대">＋</button></span><label style="display:flex;align-items:center;gap:4px;white-space:nowrap">단계 <select id="stDepth" style="width:auto">${[3, 4, 5, 6, 7, 8, 9, 10].map((n) => `<option value="${n}"${n === depth ? " selected" : ""}>${n}</option>`).join("")}</select></label></div></div>
+    box.innerHTML = `<div class="tree-focus-bar"><span>기준: <b>${safe(maskNo(current.rootName || current.rootId))} ${safe(maskNo(current.rootId))}</b>${focus !== String(current.rootId) ? ` → <b>${safe(maskNo(focusRow?.userName || focus))} ${safe(maskNo(focus))}</b>` : ""}</span><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${parentId && model.byId.has(parentId) ? `<button ${btn} id="stUp" type="button">상위로</button>` : ""}${focus !== String(current.rootId) ? `<button ${btn} id="stTop" type="button">맨 위로</button>` : ""}<button ${btn} id="stRefresh" type="button">다시 가져오기</button><span style="display:flex;gap:4px"><button ${btn} data-st-zoom="out" type="button" aria-label="축소">−</button><button ${btn} data-st-zoom="reset" type="button">${Math.round(zoom * 100)}%</button><button ${btn} data-st-zoom="in" type="button" aria-label="확대">＋</button></span><label style="display:flex;align-items:center;gap:4px;white-space:nowrap">단계 <select id="stDepth" style="width:auto">${[3, 4, 5, 6, 7, 8, 9, 10].map((n) => `<option value="${n}"${n === depth ? " selected" : ""}>${n}</option>`).join("")}</select></label></div></div>
 <p class="help">가져온 시각 ${safe(fetched)} · ${number(current.total || current.rstLst.length)}명${salesNote}. 박스를 누르면 그 사람을 맨 위로 놓고 다시 그립니다. Shift + 마우스 휠(맥 트랙패드는 핀치)로 확대·축소합니다. 맨 아래 박스보다 더 깊은 곳은 그 사람 이름으로 다시 찾아 가져오세요.</p>
 <div class="box-tree pannable-tree" style="overflow:auto"><div class="tree-stage" style="zoom:${zoom}">${boxTreeHtml({ byId: model.byId, children: model.children }, focus, { depth, notes, hideDate: true, showLines: true, edgeTotals: true })}</div></div>`;
   };
@@ -165,7 +166,7 @@ export function subtreeCard(host, me, tools = {}) {
       }
       status(`${found.length}개 코드를 찾았습니다. 기준으로 볼 코드를 고르세요.`);
       el("stFound").innerHTML = `<div class="schedule-list">${found
-        .map((m, i) => `<article style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span><b>${safe(m.userName)}</b> *${safe(m.userId)} · ${safe(m.rankName || m.rankNewName || "")}${m.role && m.role !== "단독" ? ` · ${safe(m.role)}` : ""}${m.sponsorName ? ` · 후원인 ${safe(m.sponsorName)}` : ""}</span><button class="primary compact" type="button" data-st-pick="${i}">이 사람 기준으로 보기</button></article>`)
+        .map((m, i) => `<article style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span><b>${safe(m.userName)}</b> ${safe(maskNo(m.userId))} · ${safe(m.rankName || m.rankNewName || "")}${m.role && m.role !== "단독" ? ` · ${safe(m.role)}` : ""}${m.sponsorName ? ` · 후원인 ${safe(m.sponsorName)}` : ""}</span><button class="primary compact" type="button" data-st-pick="${i}">이 사람 기준으로 보기</button></article>`)
         .join("")}</div>`;
     } catch (error) {
       status("");

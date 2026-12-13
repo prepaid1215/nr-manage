@@ -1,8 +1,9 @@
+import { maskNo } from "./member-no.js?v=20261213-11";
 import { supabase } from "./supabase.js?v=20260829-34";
 import { friendlyError } from "./errors.js?v=20260830-1";
 import { branchBreakdown, buildPerformanceModel } from "./performance-calculator.js?v=20260831-61";
-import { boxTreeHtml } from "./box-tree.js?v=20261128-1";
-import { weekAt, nextDate, FINAL_RULE_START, kstDate } from "./records-logic.js?v=20261128-3";
+import { boxTreeHtml } from "./box-tree.js?v=20261213-11";
+import { weekAt, nextDate, FINAL_RULE_START, kstDate } from "./records-logic.js?v=20261213-11";
 import { installAdminPasswordReset } from "./account-recovery.js?v=20261108-1";
 
 const safe = (value) =>
@@ -152,7 +153,7 @@ export async function adminPage(root) {
       [row.name, row.username, row.member_no].some((value) => String(value || "").toLowerCase().includes(query)),
     );
     $("adminUsers").innerHTML = filtered.length
-      ? filtered.map((row) => `<tr><td><b>${safe(row.name || "이름 없음")}</b><small>${safe(row.username || "-")} · ${safe(row.member_no || "회원번호 없음")}</small>${row.status === "ACTIVE" ? `<button class="secondary compact admin-reset-button" data-admin-reset="${safe(row.user_id)}" type="button">비밀번호 초기화</button>` : ""}</td><td>${safe(date(row.last_seen_at))}<small>기록 ${Number(row.event_count || 0).toLocaleString()}건</small></td><td>${safe(pageNames[row.last_page] || row.last_page || "-")}</td><td>${safe(date(row.last_snapshot_at))}<small>총 ${Number(row.collection_count || 0).toLocaleString()}회 · 성공 ${Number(row.job_success_count || 0).toLocaleString()} · 실패 ${Number(row.job_error_count || 0).toLocaleString()}</small>${row.last_snapshot_at ? `<button class="secondary compact admin-tree-button" data-admin-user="${safe(row.user_id)}" type="button">계보도 보기</button>` : ""}</td><td>진행 ${Number(row.draft_plan_count || 0)} · 완료 ${Number(row.done_plan_count || 0)}</td></tr>`).join("")
+      ? filtered.map((row) => `<tr><td><b>${safe(row.name || "이름 없음")}</b><small>${safe(row.username || "-")} · ${safe(maskNo(row.member_no || "회원번호 없음"))}</small>${row.status === "ACTIVE" ? `<button class="secondary compact admin-reset-button" data-admin-reset="${safe(row.user_id)}" type="button">비밀번호 초기화</button>` : ""}</td><td>${safe(date(row.last_seen_at))}<small>기록 ${Number(row.event_count || 0).toLocaleString()}건</small></td><td>${safe(pageNames[row.last_page] || row.last_page || "-")}</td><td>${safe(date(row.last_snapshot_at))}<small>총 ${Number(row.collection_count || 0).toLocaleString()}회 · 성공 ${Number(row.job_success_count || 0).toLocaleString()} · 실패 ${Number(row.job_error_count || 0).toLocaleString()}</small>${row.last_snapshot_at ? `<button class="secondary compact admin-tree-button" data-admin-user="${safe(row.user_id)}" type="button">계보도 보기</button>` : ""}</td><td>진행 ${Number(row.draft_plan_count || 0)} · 완료 ${Number(row.done_plan_count || 0)}</td></tr>`).join("")
       : '<tr><td colspan="5">일치하는 사용자가 없습니다.</td></tr>';
   };
   const load = async () => {

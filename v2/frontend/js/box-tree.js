@@ -1,3 +1,4 @@
+import { maskNo } from "./member-no.js?v=20261213-11";
 import { memberLineMetrics } from "./line-metrics.js?v=20261108-2";
 const number = (value) => Number(value || 0).toLocaleString("ko-KR");
 const safe = (value) =>
@@ -77,7 +78,7 @@ export function boxCardHtml(row, options = {}) {
   const linesHtml = options.lines
     ? `<span class="box-lines">실회선 <b>${options.lines.own == null ? "미수집" : `${number(options.lines.own)}회선`}</b></span>`
     : "";
-  return `<${tag} class="box-node ${boxRankTone(row)}${options.selected ? " selected" : ""}${options.lit ? " lit" : ""}${options.marked ? " marked" : ""}${options.sale ? " sale" : ""}${options.hidden ? " box-hidden-card" : ""}${options.priority ? " box-priority-card" : ""}"${attrs}><b>${safe(row?.userName || "이름 없음")}</b><small>${safe(id)}</small><small>${safe(row?.rankName || "회원")}/${safe(row?.rankMaxName || "회원")}</small>${options.hideDate ? "" : `<small>${safe(row?.regDate || "-")}</small>`}<em>본인 ${number(row?.ordPv)} NV</em><span class="box-line-total">라인 전체 ${number(lineOnly)}</span><span class="box-line-total box-grand-total">총(본인+전체) ${number(grandTotal)}</span>${linesHtml}${note}${badge}${sale}${hideBtn}${priorityBtn}${incomeBtn}</${tag}>`;
+  return `<${tag} class="box-node ${boxRankTone(row)}${options.selected ? " selected" : ""}${options.lit ? " lit" : ""}${options.marked ? " marked" : ""}${options.sale ? " sale" : ""}${options.hidden ? " box-hidden-card" : ""}${options.priority ? " box-priority-card" : ""}"${attrs}><b>${safe(row?.userName || "이름 없음")}</b><small>${safe(maskNo(id))}</small><small>${safe(row?.rankName || "회원")}/${safe(row?.rankMaxName || "회원")}</small>${options.hideDate ? "" : `<small>${safe(row?.regDate || "-")}</small>`}<em>본인 ${number(row?.ordPv)} NV</em><span class="box-line-total">라인 전체 ${number(lineOnly)}</span><span class="box-line-total box-grand-total">총(본인+전체) ${number(grandTotal)}</span>${linesHtml}${note}${badge}${sale}${hideBtn}${priorityBtn}${incomeBtn}</${tag}>`;
 }
 
 // ctx: { byId: Map, children: Map } — buildPerformanceModel 결과나 동일 구조

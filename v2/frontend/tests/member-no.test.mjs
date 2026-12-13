@@ -1,0 +1,23 @@
+import assert from "node:assert/strict";
+import { maskNo, sameNo, noQuery } from "../js/member-no.js";
+import { matchPeople } from "../js/records-logic.js";
+
+assert.equal(maskNo("2893496"), "*893496");
+assert.equal(maskNo(2893496), "*893496");
+assert.equal(maskNo("*893496"), "*893496", "이미 가린 번호는 그대로");
+assert.equal(maskNo("-"), "-");
+assert.equal(maskNo(""), "");
+assert.equal(maskNo(null), "");
+assert.equal(maskNo("12345"), "12345", "짧은 번호는 가리지 않음");
+assert.equal(maskNo("회원번호 없음"), "회원번호 없음");
+assert.equal(noQuery("*893496"), "893496");
+assert.equal(noQuery("홍길동"), null);
+assert.ok(sameNo("2893496", "*893496"));
+assert.ok(sameNo("2893496", "893496"));
+assert.ok(sameNo("2893496", "2893496"));
+assert.ok(!sameNo("2893496", "*893497"));
+const ppl = [{ code: "2893496", name: "홍길동" }, { code: "2926186", name: "고길형" }];
+assert.deepEqual(matchPeople(ppl, "*893496").map((p) => p.code), ["2893496"], "가린 번호로 찾기");
+assert.deepEqual(matchPeople(ppl, "고길형 (*926186)").map((p) => p.code), ["2926186"], "목록 값(가린 번호)으로 찾기");
+assert.deepEqual(matchPeople(ppl, "2926186").map((p) => p.code), ["2926186"]);
+console.log("Member number tests passed.");

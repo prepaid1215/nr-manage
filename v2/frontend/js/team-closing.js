@@ -1,3 +1,4 @@
+import { maskNo } from "./member-no.js?v=20261213-11";
 import { supabase } from "./supabase.js?v=20260829-34";
 import { closingPeriodForDate } from "./performance-calculator.js?v=20261031-4";
 
@@ -161,7 +162,7 @@ export async function mountTeamClosing(root) {
           : row.verified === false
             ? "⚠ 수집 확인 전"
             : "⏳ 대기";
-        return `<tr>${td(`${safe(row.member_name || "")} (${safe(row.member_no)})${row.is_me ? " · 나" : ""}`)}${td(
+        return `<tr>${td(`${safe(row.member_name || "")} (${safe(maskNo(row.member_no))})${row.is_me ? " · 나" : ""}`)}${td(
           row.last_activity ? safe(row.last_activity) : "-",
         )}${td(`${fmt(row.activity_days)}일`)}${td(`${fmt(row.activation_count)}건`)}${td(
           `${fmt(row.posting_count)}건`,
@@ -204,7 +205,7 @@ export async function mountTeamClosing(root) {
       .sort((a, b) => rank(a) - rank(b) || a.lv - b.lv || String(a.member_no).localeCompare(String(b.member_no)))
       .map(
         (row) =>
-          `<tr>${td(`${safe(row.member_name || "")} (${safe(row.member_no)})`)}${td(
+          `<tr>${td(`${safe(row.member_name || "")} (${safe(maskNo(row.member_no))})`)}${td(
             safe(row.rank_name || ""),
           )}${td(mark(row))}${
             canMark

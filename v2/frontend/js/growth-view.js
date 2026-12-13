@@ -1,3 +1,4 @@
+import { maskNo } from "./member-no.js?v=20261213-11";
 // 기록 탭 "성장 분석": 파트너 사장님 매출 기록실의 성장 분석 화면(월별·년별·그래프)을 우리 기록으로 옮긴 것.
 // 계산 규칙은 growth-logic.js(원본 lib/growth.ts·sales-signals.ts와 같은 규칙).
 // ctx: { people(): [{code,name,s1,s2}], load(codes, dates) → Promise<{daily, final}>, today: "YYYY-MM-DD" }
@@ -69,7 +70,7 @@ export function growthPane(host, ctx) {
     const people = ctx.people().filter((p) => p.s1 || p.s2);
     if (!people.find((p) => p.code === st.person)) st.person = people[0]?.code || "";
     el("gwPerson").innerHTML = people.length
-      ? people.map((p) => `<option value="${safe(p.code)}"${p.code === st.person ? " selected" : ""}>${safe(p.name || p.code)} (${safe(p.s1 || "-")} / ${safe(p.s2 || "-")})</option>`).join("")
+      ? people.map((p) => `<option value="${safe(p.code)}"${p.code === st.person ? " selected" : ""}>${safe(maskNo(p.name || p.code))} (${safe(maskNo(p.s1 || "-"))} / ${safe(maskNo(p.s2 || "-"))})</option>`).join("")
       : '<option value="">기록된 사람이 없습니다</option>';
     return people;
   };

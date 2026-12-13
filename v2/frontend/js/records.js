@@ -1,7 +1,8 @@
+import { maskNo } from "./member-no.js?v=20261213-11";
 import { supabase } from "./supabase.js?v=20260829-34";
-import { closingRound, withDeltas, toPeopleCsv, labelCodes, groupPeople, personValue, GRID_METRICS, monthDates, nextDate, buildGrid, toGridCsv, matchPeople, trackedPeople, kstDate, snapshotRows, withProvisional, finalPreviewRows, FINAL_RULE_START, closingRound as closingRoundOf, moveCode, dropCode, weekSummaries, lineNames } from "./records-logic.js?v=20261128-3";
+import { closingRound, withDeltas, toPeopleCsv, labelCodes, groupPeople, personValue, GRID_METRICS, monthDates, nextDate, buildGrid, toGridCsv, matchPeople, trackedPeople, kstDate, snapshotRows, withProvisional, finalPreviewRows, FINAL_RULE_START, closingRound as closingRoundOf, moveCode, dropCode, weekSummaries, lineNames } from "./records-logic.js?v=20261213-11";
 import { recordSetupCard } from "./record-setup.js?v=20261213-2";
-import { growthPane } from "./growth-view.js?v=20261213-10";
+import { growthPane } from "./growth-view.js?v=20261213-11";
 import { buildSeries, signalFor, lineAssessment, DAILY_RULE, lastDay as monthLast } from "./growth-logic.js?v=20261213-10";
 
 // 기록 탭: 매일 저장된 코드별 대실적·소실적·실회선을 날짜별로 보고 엑셀(CSV)로 내려받는다.
@@ -146,14 +147,14 @@ export async function recordsPage(root, me, tools = {}) {
       const parts = [...(state.showMain ? [["본", p.main]] : []), ["서브1", p.s1], ["서브2", p.s2]];
       return parts
         .map(([label, row], index) => {
-          const first = index === 0 ? `<td rowspan="${parts.length}" class="rc-date">${safe(state.date)}</td><td rowspan="${parts.length}" class="rc-person">${safe(p.name || "-")}<small class="rc-d">${safe(p.code)}</small></td><td rowspan="${parts.length}">${safe(p.rank || "-")}</td>` : "";
+          const first = index === 0 ? `<td rowspan="${parts.length}" class="rc-date">${safe(state.date)}</td><td rowspan="${parts.length}" class="rc-person">${safe(p.name || "-")}<small class="rc-d">${safe(maskNo(p.code))}</small></td><td rowspan="${parts.length}">${safe(p.rank || "-")}</td>` : "";
           return `<tr class="${index === 0 ? "rc-first" : ""}">${first}<td class="rc-label">${label}</td>${valueCells(row)}</tr>`;
         })
         .join("");
     };
     const body = people.length ? people.map(personRows).join("") : '<tr><td colspan="7" class="help">표시할 기록이 없습니다.</td></tr>';
     const singlesHtml = singles.length
-      ? `<h3 class="rc-sub">서브가 없는 단독 코드 (${number(singles.length)}개)</h3><table class="rc-table"><thead><tr><th>이름</th><th>코드</th><th>직급</th><th class="num">대실적</th><th class="num">소실적</th><th class="num">회선수</th></tr></thead><tbody>${singles.map((row) => `<tr><td>${safe(row.user_name || "-")}</td><td>${safe(row.user_id)}</td><td>${safe(row.rank_name || "-")}</td><td class="num">${number(row.max_pv)}${deltaHtml(row.d_max)}</td><td class="num">${number(row.min_pv)}${deltaHtml(row.d_min)}</td><td class="num">${linesHtml(row)}${deltaHtml(row.d_real)}</td></tr>`).join("")}</tbody></table>`
+      ? `<h3 class="rc-sub">서브가 없는 단독 코드 (${number(singles.length)}개)</h3><table class="rc-table"><thead><tr><th>이름</th><th>코드</th><th>직급</th><th class="num">대실적</th><th class="num">소실적</th><th class="num">회선수</th></tr></thead><tbody>${singles.map((row) => `<tr><td>${safe(row.user_name || "-")}</td><td>${safe(maskNo(row.user_id))}</td><td>${safe(row.rank_name || "-")}</td><td class="num">${number(row.max_pv)}${deltaHtml(row.d_max)}</td><td class="num">${number(row.min_pv)}${deltaHtml(row.d_min)}</td><td class="num">${linesHtml(row)}${deltaHtml(row.d_real)}</td></tr>`).join("")}</tbody></table>`
       : "";
     $("rcTable").innerHTML = `<table class="rc-table"><thead>${head}</thead><tbody>${body}</tbody></table>${singlesHtml}`;
     $("rcCount").textContent = `${number(people.length)}명${singles.length ? ` · 단독 ${number(singles.length)}개` : ""}`;
@@ -208,7 +209,7 @@ export async function recordsPage(root, me, tools = {}) {
     }
     const accounts = [...new Set(recent.map((row) => row.source_account_id))].sort();
     $("rcInfo").textContent = "매일 저장된 사람별 서브1·서브2의 대실적·소실적·회선수입니다. 이전 기록일과 비교한 증감이 함께 나옵니다.";
-    $("rcBody").innerHTML = `<div class="rc-controls" id="rcAccountBar"><label>계정<select id="rcAccountMain">${accounts.map((a) => `<option value="${safe(a)}">${safe(a)}</option>`).join("")}</select></label></div><div class="view-tabs"><button class="active" id="rcTabDay" type="button">날짜별 보기</button><button id="rcTabWeek" type="button">주차별 보기</button><button id="rcTabOne" type="button">하루 보기</button><button id="rcTabGrowth" type="button">성장 분석</button></div><div id="rcGridPane"><button type="button" id="rcGridToggle" aria-controls="rcGridFilters" aria-expanded="false"><strong>조회 설정</strong><span id="rcFilterSummary"></span></button><div class="rc-controls" id="rcGridFilters"><label>기간(월)<input id="rcMonth" type="month"></label><label>값<select id="rcMetric">${GRID_METRICS.map(([key, label]) => `<option value="${key}">${label}</option>`).join("")}</select></label><label class="check" title="매출 기록실과 같은 규칙: 당일 증가액을 직전 3개월 같은 날짜 평균과 비교"><input id="rcSignal" type="checkbox"> 매출 변화 색상</label><button class="secondary compact" id="rcGridCsv" type="button">엑셀(CSV) 내려받기</button></div><p class="help" id="rcSignalHelp" hidden></p><div class="rc-ptabs" id="rcPTabs"></div><div id="rcAddBox" class="rc-addbox" hidden><input id="rcAddPerson" list="rcPeopleList" placeholder="이름 입력 (목록에 없으면 NRC에서 검색)" autocomplete="off"><button class="secondary compact" id="rcNrcFind" type="button">NRC에서 찾기</button><datalist id="rcPeopleList"></datalist></div><p class="help" id="rcLookupStatus"></p><div id="rcLookup"></div><div class="rc-wrap" id="rcGridTable"></div><p class="help">"전체" 탭은 탭으로 열어 둔 사람들의 서브1·서브2를 한 표로 보여 주고, 이름 탭은 그 사람만 보여 줍니다. 이름 탭 끝의 ×는 탭 닫기, +는 사람 추가입니다. 10단계 밖의 하위는 "NRC에서 찾기"로 찾은 뒤 "표에 등록"하면 다음 수집부터 매일 기록됩니다. 노란 줄은 마감일(8일·15일·23일·말일)입니다. 기록이 없는 날은 "-"입니다. 오늘 칸은 오늘 수집한 최신 값을 회색 기울임으로 미리 보여 주고, 공식 기록이 만들어지면 그 값으로 바뀝니다. 날짜 칸은 그날 저녁 6시~자정에 마지막으로 수집한 값이고, 마감일 아래의 "최종마감" 줄은 마감 다음날 0~6시에 마지막으로 수집한 값입니다. 공식 기록은 다음 날 오전 6시 30분 이후에 만들어지며, 그 시간대에 수집이 없으면 "-"로 둡니다. 기록은 매일 한 번 쌓이므로 처음에는 비어 있고 날이 지날수록 채워집니다.</p></div><div id="rcWeekPane" hidden><div class="rc-controls"><label>기간(월)<input id="rcWeekMonth" type="month"></label><button class="secondary compact" id="rcWeekPrev" type="button">◀ 이전 달</button><button class="secondary compact" id="rcWeekNext" type="button">다음 달 ▶</button></div><div class="rc-weeks" id="rcWeeks"></div><p class="help">내 서브1·서브2의 주차별 값입니다. 1주차는 1~8일, 2주차는 9~15일, 3주차는 16~23일, 4주차는 24일~말일이며, 마감일이 지나면 완료로 표시됩니다. <b>마감 전</b>은 마감일 당일 저녁(18~24시)에 마지막으로 수집한 총실적(본인+대+소)이고, <b>마감 후</b>는 마감 다음 날 0~6시에 수집한 최종마감 기록입니다. 값 옆의 대실적·소실적은 두 값을 비교해 큰 쪽·작은 쪽에 붙입니다. 기록은 지우지 않고 계속 보관되어 이전 달로 돌아가 볼 수 있습니다. 기록이 없는 곳은 "-"입니다.</p></div><div id="rcGrowthPane" hidden></div><div id="rcDayPane" hidden><div class="rc-controls"><label>계정<select id="rcAccount">${accounts.map((a) => `<option value="${safe(a)}">${safe(a)}</option>`).join("")}</select></label><div class="rc-datebox"><button class="secondary compact" id="rcPrev" type="button">◀ 이전</button><input id="rcDate" type="date"><button class="secondary compact" id="rcNext" type="button">다음 ▶</button></div><label>검색<input id="rcSearch" placeholder="이름 또는 코드"></label><label class="check"><input id="rcMain" type="checkbox"> 본코드도 보기</label><button class="secondary compact" id="rcCsv" type="button">엑셀(CSV) 내려받기</button></div><p class="help"><span id="rcRound"></span> <span id="rcMeta"></span> · <span id="rcCount"></span></p><div class="rc-wrap" id="rcTable"></div><p class="help">증감은 바로 이전에 기록된 날짜와 비교한 값입니다. 실회선이 "미수집"이면 그날 읽지 못한 값이며 0과 다릅니다. 마감일은 8일·15일·23일·말일입니다. 본코드는 마감 계산에만 쓰여서 기본으로 숨겼습니다(“본코드도 보기”로 표시). 이름 아래 작은 숫자는 본코드 번호입니다.</p></div>`;
+    $("rcBody").innerHTML = `<div class="rc-controls" id="rcAccountBar"><label>계정<select id="rcAccountMain">${accounts.map((a) => `<option value="${safe(a)}">${safe(a)}</option>`).join("")}</select></label></div><div class="view-tabs"><button class="active" id="rcTabDay" type="button">날짜별 보기</button><button id="rcTabWeek" type="button">주차별 보기</button><button id="rcTabOne" type="button">하루 보기</button><button id="rcTabGrowth" type="button">성장 분석</button></div><div id="rcGridPane"><button type="button" id="rcGridToggle" aria-controls="rcGridFilters" aria-expanded="false"><strong>조회 설정</strong><span id="rcFilterSummary"></span></button><div class="rc-controls" id="rcGridFilters"><label>기간(월)<input id="rcMonth" type="month"></label><label>값<select id="rcMetric">${GRID_METRICS.map(([key, label]) => `<option value="${key}">${label}</option>`).join("")}</select></label><label class="check" title="매출 기록실과 같은 규칙: 당일 증가액을 직전 3개월 같은 날짜 평균과 비교"><input id="rcSignal" type="checkbox"> 매출 변화 색상</label><button class="secondary compact" id="rcGridCsv" type="button">엑셀(CSV) 내려받기</button></div><p class="help" id="rcSignalHelp" hidden></p><div class="rc-ptabs" id="rcPTabs"></div><div id="rcAddBox" class="rc-addbox" hidden><input id="rcAddPerson" list="rcPeopleList" placeholder="이름 입력 (목록에 없으면 NRC에서 검색)" autocomplete="off"><button class="secondary compact" id="rcNrcFind" type="button">NRC에서 찾기</button><datalist id="rcPeopleList"></datalist><div class="rc-bulk" id="rcBulk"><div class="rc-bulk-head"><b>여러 명 한 번에 추가</b><input id="rcBulkFilter" placeholder="이름·번호로 좁히기" autocomplete="off"><label class="check"><input id="rcBulkAll" type="checkbox"> 보이는 사람 모두 선택</label><button class="compact" id="rcBulkAdd" type="button" disabled>선택한 사람 추가</button></div><div class="rc-bulk-list" id="rcBulkList"></div></div></div><p class="help" id="rcLookupStatus"></p><div id="rcLookup"></div><div class="rc-wrap" id="rcGridTable"></div><p class="help">"전체" 탭은 탭으로 열어 둔 사람들의 서브1·서브2를 한 표로 보여 주고, 이름 탭은 그 사람만 보여 줍니다. 이름 탭 끝의 ×는 탭 닫기, +는 사람 추가입니다. 10단계 밖의 하위는 "NRC에서 찾기"로 찾은 뒤 "표에 등록"하면 다음 수집부터 매일 기록됩니다. 노란 줄은 마감일(8일·15일·23일·말일)입니다. 기록이 없는 날은 "-"입니다. 오늘 칸은 오늘 수집한 최신 값을 회색 기울임으로 미리 보여 주고, 공식 기록이 만들어지면 그 값으로 바뀝니다. 날짜 칸은 그날 저녁 6시~자정에 마지막으로 수집한 값이고, 마감일 아래의 "최종마감" 줄은 마감 다음날 0~6시에 마지막으로 수집한 값입니다. 공식 기록은 다음 날 오전 6시 30분 이후에 만들어지며, 그 시간대에 수집이 없으면 "-"로 둡니다. 기록은 매일 한 번 쌓이므로 처음에는 비어 있고 날이 지날수록 채워집니다.</p></div><div id="rcWeekPane" hidden><div class="rc-controls"><label>기간(월)<input id="rcWeekMonth" type="month"></label><button class="secondary compact" id="rcWeekPrev" type="button">◀ 이전 달</button><button class="secondary compact" id="rcWeekNext" type="button">다음 달 ▶</button></div><div class="rc-weeks" id="rcWeeks"></div><p class="help">내 서브1·서브2의 주차별 값입니다. 1주차는 1~8일, 2주차는 9~15일, 3주차는 16~23일, 4주차는 24일~말일이며, 마감일이 지나면 완료로 표시됩니다. <b>마감 전</b>은 마감일 당일 저녁(18~24시)에 마지막으로 수집한 총실적(본인+대+소)이고, <b>마감 후</b>는 마감 다음 날 0~6시에 수집한 최종마감 기록입니다. 값 옆의 대실적·소실적은 두 값을 비교해 큰 쪽·작은 쪽에 붙입니다. 기록은 지우지 않고 계속 보관되어 이전 달로 돌아가 볼 수 있습니다. 기록이 없는 곳은 "-"입니다.</p></div><div id="rcGrowthPane" hidden></div><div id="rcDayPane" hidden><div class="rc-controls"><label>계정<select id="rcAccount">${accounts.map((a) => `<option value="${safe(a)}">${safe(a)}</option>`).join("")}</select></label><div class="rc-datebox"><button class="secondary compact" id="rcPrev" type="button">◀ 이전</button><input id="rcDate" type="date"><button class="secondary compact" id="rcNext" type="button">다음 ▶</button></div><label>검색<input id="rcSearch" placeholder="이름 또는 코드"></label><label class="check"><input id="rcMain" type="checkbox"> 본코드도 보기</label><button class="secondary compact" id="rcCsv" type="button">엑셀(CSV) 내려받기</button></div><p class="help"><span id="rcRound"></span> <span id="rcMeta"></span> · <span id="rcCount"></span></p><div class="rc-wrap" id="rcTable"></div><p class="help">증감은 바로 이전에 기록된 날짜와 비교한 값입니다. 실회선이 "미수집"이면 그날 읽지 못한 값이며 0과 다릅니다. 마감일은 8일·15일·23일·말일입니다. 본코드는 마감 계산에만 쓰여서 기본으로 숨겼습니다(“본코드도 보기”로 표시). 이름 아래 작은 숫자는 본코드 번호입니다.</p></div>`;
 
     const first = async (account) => {
       const rows = await latest(account);
@@ -287,9 +288,9 @@ export async function recordsPage(root, me, tools = {}) {
       const people = chosenPeople();
       grid.codes = people.map((p) => p.code);
       if (grid.active !== ALL && !activePerson()) grid.active = ALL;
-      $("rcPeopleList").innerHTML = all.filter((p) => !grid.codes.includes(p.code)).map((p) => `<option value="${safe(p.name || p.code)} (${safe(p.code)})"></option>`).join("");
+      $("rcPeopleList").innerHTML = all.filter((p) => !grid.codes.includes(p.code)).map((p) => `<option value="${safe(p.name || p.code)} (${safe(maskNo(p.code))})"></option>`).join("");
       $("rcPTabs").innerHTML = `<div class="rc-ptab${grid.active === ALL ? " active" : ""}"><button type="button" data-rc-tab="${ALL}" title="모든 사람을 한 번에 보기">전체</button></div>${people
-        .map((p) => `<div class="rc-ptab${p.code === grid.active ? " active" : ""}" draggable="true" data-rc-drag="${safe(p.code)}" title="끌어서 순서를 바꿀 수 있습니다"><button type="button" data-rc-tab="${safe(p.code)}">${safe(p.name || p.code)}</button>${p.code === grid.active ? `<a href="#" data-rc-move="-1" data-rc-code="${safe(p.code)}" title="앞으로">◀</a><a href="#" data-rc-move="1" data-rc-code="${safe(p.code)}" title="뒤로">▶</a>` : ""}<a href="#" data-rc-del="${safe(p.code)}" title="탭 닫기">×</a></div>`)
+        .map((p) => `<div class="rc-ptab${p.code === grid.active ? " active" : ""}" draggable="true" data-rc-drag="${safe(p.code)}" title="끌어서 순서를 바꿀 수 있습니다"><button type="button" data-rc-tab="${safe(p.code)}">${safe(maskNo(p.name || p.code))}</button>${p.code === grid.active ? `<a href="#" data-rc-move="-1" data-rc-code="${safe(p.code)}" title="앞으로">◀</a><a href="#" data-rc-move="1" data-rc-code="${safe(p.code)}" title="뒤로">▶</a>` : ""}<a href="#" data-rc-del="${safe(p.code)}" title="탭 닫기">×</a></div>`)
         .join("")}<button type="button" class="rc-ptab-add" id="rcAddTab" title="사람 추가·NRC에서 찾기">+</button>${grid.active !== ALL && isTracked(grid.active) ? '<button type="button" class="secondary compact" id="rcUntrack" title="이 사람을 매일 기록에서 뺍니다">등록 해제</button>' : ""}`;
       $("rcPTabs").querySelectorAll("[data-rc-tab]").forEach((button) => {
         button.onclick = () => {
@@ -350,8 +351,12 @@ export async function recordsPage(root, me, tools = {}) {
       });
       $("rcAddTab").onclick = () => {
         $("rcAddBox").hidden = !$("rcAddBox").hidden;
-        if (!$("rcAddBox").hidden) $("rcAddPerson").focus();
+        if (!$("rcAddBox").hidden) {
+          renderBulk();
+          $("rcAddPerson").focus();
+        }
       };
+      if (!$("rcAddBox").hidden) renderBulk();
       if ($("rcUntrack")) $("rcUntrack").onclick = untrack;
     };
     const untrack = async () => {
@@ -507,8 +512,8 @@ export async function recordsPage(root, me, tools = {}) {
             ? `<tr class="rc-final"><td class="rc-dayno">최종마감${row.round}차<small>${row.strict ? `${row.round}차(마감)` : `${safe(nextDate(row.date))} 기록`}</small></td>${cells(row)}</tr>`
             : `<tr class="${row.round ? "rc-closing" : ""}"><td class="rc-dayno">${safe(row.date)}${row.date === today ? "<small>오늘 · 진행 중</small>" : ""}${row.round ? `<small>${row.round}차 마감일</small>` : ""}</td>${cells(row)}</tr>`;
         const head = everyone
-          ? `<tr><th rowspan="2" class="rc-stick">날짜</th>${people.map((p) => `<th colspan="2" class="rc-group">${safe(p.name || p.code)}</th>`).join("")}</tr><tr>${people.map((p) => `<th class="num">서브1<small class="rc-d">${safe(p.s1 || "-")}</small></th><th class="num">서브2<small class="rc-d">${safe(p.s2 || "-")}</small></th>`).join("")}</tr>`
-          : `<tr><th class="rc-stick">날짜</th>${people.map((p) => `<th class="num">서브1 ${safe(metricLabel)}<small class="rc-d">${safe(p.s1 || "-")}</small></th><th class="num">서브2 ${safe(metricLabel)}<small class="rc-d">${safe(p.s2 || "-")}</small></th>`).join("")}</tr>`;
+          ? `<tr><th rowspan="2" class="rc-stick">날짜</th>${people.map((p) => `<th colspan="2" class="rc-group">${safe(maskNo(p.name || p.code))}</th>`).join("")}</tr><tr>${people.map((p) => `<th class="num">서브1<small class="rc-d">${safe(maskNo(p.s1 || "-"))}</small></th><th class="num">서브2<small class="rc-d">${safe(maskNo(p.s2 || "-"))}</small></th>`).join("")}</tr>`
+          : `<tr><th class="rc-stick">날짜</th>${people.map((p) => `<th class="num">서브1 ${safe(metricLabel)}<small class="rc-d">${safe(maskNo(p.s1 || "-"))}</small></th><th class="num">서브2 ${safe(metricLabel)}<small class="rc-d">${safe(maskNo(p.s2 || "-"))}</small></th>`).join("")}</tr>`;
         target.innerHTML = `<table class="rc-table rc-grid"><thead>${head}</thead><tbody>${data
           .map(dayRows)
           .join("")}</tbody></table>`;
@@ -668,8 +673,8 @@ export async function recordsPage(root, me, tools = {}) {
             ? item.members
                 .map((m) =>
                   m.error
-                    ? `<tr><td>${safe(m.role)}</td><td>${safe(m.userId)}</td><td colspan="7" class="rc-na">조회 실패: ${safe(m.error)}</td></tr>`
-                    : `<tr><td>${safe(m.role)}</td><td>${safe(m.memberNo || m.userId)}</td><td>${safe(m.rankNewName || m.rankName || "-")}</td><td>${safe(m.sponsorName || "-")}</td><td class="num">${number(m.ordPv)}</td><td class="num">${number(m.maxPv)}</td><td class="num">${number(m.minPv)}</td><td class="num">${plain(m.realLines)}</td><td class="num">${plain(m.consumerTotalLines)}</td></tr>`,
+                    ? `<tr><td>${safe(m.role)}</td><td>${safe(maskNo(m.userId))}</td><td colspan="7" class="rc-na">조회 실패: ${safe(m.error)}</td></tr>`
+                    : `<tr><td>${safe(m.role)}</td><td>${safe(maskNo(m.memberNo || m.userId))}</td><td>${safe(m.rankNewName || m.rankName || "-")}</td><td>${safe(m.sponsorName || "-")}</td><td class="num">${number(m.ordPv)}</td><td class="num">${number(m.maxPv)}</td><td class="num">${number(m.minPv)}</td><td class="num">${plain(m.realLines)}</td><td class="num">${plain(m.consumerTotalLines)}</td></tr>`,
                 )
                 .join("")
             : `<tr><td colspan="9" class="help">내 산하 회원 중 "${safe(item.name)}"을(를) 찾지 못했습니다. 이름이 정확한지 확인해 주세요.</td></tr>`;
@@ -679,7 +684,7 @@ export async function recordsPage(root, me, tools = {}) {
           const registerButtons = groups
             .map((group) => {
               const rows = item.members.filter((m) => String(m.group) === group);
-              const label = groups.length > 1 ? ` ${safe(rows.find((m) => m.memberNo)?.memberNo || group)}` : "";
+              const label = groups.length > 1 ? ` ${safe(maskNo(rows.find((m) => m.memberNo)?.memberNo || group))}` : "";
               if (rows.some((m) => m.error)) return `<span class="help">${label} 일부 코드를 읽지 못해 등록할 수 없습니다. 다시 찾아 주세요.</span>`;
               if (recordedCodes.has(group)) return `<span class="help">${label} 이미 매일 기록되는 사람입니다.</span>`;
               if (isTracked(group)) return `<span class="help">${label} 표에 등록됨 ✓ — 다음 수집부터 매일 기록됩니다.</span>`;
@@ -777,6 +782,55 @@ export async function recordsPage(root, me, tools = {}) {
       }
     };
     $("rcNrcFind").onclick = () => nrcLookup($("rcAddPerson").value);
+    // 여러 명 한 번에 추가: 아직 탭에 없는 사람을 체크 목록으로 보여 주고, 고른 사람을 목록 순서대로 탭 끝에 붙인다.
+    const bulkPicked = new Set();
+    const bulkCandidates = () => {
+      const rest = peopleOf().filter((p) => !grid.codes.includes(p.code));
+      const q = $("rcBulkFilter").value.trim();
+      return q ? matchPeople(rest, q) : rest;
+    };
+    const syncBulkButtons = () => {
+      const shown = bulkCandidates().map((p) => p.code);
+      for (const code of [...bulkPicked]) if (!peopleOf().some((p) => p.code === code) || grid.codes.includes(code)) bulkPicked.delete(code);
+      $("rcBulkAdd").disabled = !bulkPicked.size;
+      $("rcBulkAdd").textContent = bulkPicked.size ? `선택한 ${bulkPicked.size}명 추가` : "선택한 사람 추가";
+      $("rcBulkAll").checked = shown.length > 0 && shown.every((code) => bulkPicked.has(code));
+      $("rcBulkAll").disabled = !shown.length;
+    };
+    const renderBulk = () => {
+      const list = bulkCandidates();
+      $("rcBulkList").innerHTML = list.length
+        ? list.map((p) => `<label class="rc-bulk-row"><input type="checkbox" data-rc-bulk="${safe(p.code)}"${bulkPicked.has(p.code) ? " checked" : ""}><b>${safe(p.name || maskNo(p.code))}</b><small>${safe(maskNo(p.code))}</small></label>`).join("")
+        : `<p class="help">${peopleOf().length && !$("rcBulkFilter").value.trim() ? "기록에 있는 사람은 모두 탭에 열려 있습니다." : "맞는 사람이 없습니다. 위 칸에 이름을 넣고 \"NRC에서 찾기\"로 찾아 보세요."}</p>`;
+      $("rcBulkList").querySelectorAll("[data-rc-bulk]").forEach((box) => {
+        box.onchange = () => {
+          if (box.checked) bulkPicked.add(box.dataset.rcBulk);
+          else bulkPicked.delete(box.dataset.rcBulk);
+          syncBulkButtons();
+        };
+      });
+      syncBulkButtons();
+    };
+    $("rcBulkFilter").oninput = renderBulk;
+    $("rcBulkAll").onchange = () => {
+      const shown = bulkCandidates().map((p) => p.code);
+      if ($("rcBulkAll").checked) shown.forEach((code) => bulkPicked.add(code));
+      else shown.forEach((code) => bulkPicked.delete(code));
+      renderBulk();
+    };
+    $("rcBulkAdd").onclick = () => {
+      const order = peopleOf().map((p) => p.code).filter((code) => bulkPicked.has(code) && !grid.codes.includes(code));
+      if (!order.length) return;
+      grid.codes.push(...order);
+      grid.active = order.length === 1 ? order[0] : ALL;
+      bulkPicked.clear();
+      $("rcBulkFilter").value = "";
+      $("rcError").textContent = "";
+      saveTabs();
+      $("rcAddBox").hidden = true;
+      renderGridPickers();
+      drawGrid();
+    };
     // 이름(또는 코드 일부)을 입력하면 한 명으로 정해질 때 탭이 추가된다. 이미 열린 탭이면 그 탭으로 이동한다.
     const addByText = () => {
       const text = $("rcAddPerson").value.trim();

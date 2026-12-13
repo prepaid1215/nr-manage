@@ -1,3 +1,4 @@
+import { maskNo, sameNo } from "./member-no.js?v=20261213-11";
 // 차수 마감일: 8일 · 15일 · 23일 · 말일
 export function closingRound(dateText) {
   const [year, month, day] = String(dateText || "").split("-").map(Number);
@@ -244,14 +245,15 @@ export function toGridCsv(grid, people, metricLabel) {
 }
 
 // 이름·코드를 입력해 사람을 찾는다. 정확히 같은 이름/코드/"이름 (코드)"가 있으면 그것만, 없으면 일부 일치로 찾는다.
+// 이름·"이름 (*번호)"·회원번호(*893496 / 893496 / 2893496)로 찾는다. 화면의 번호는 앞자리를 *로 가린 모양이다(member-no.js).
 export function matchPeople(people, text) {
   const query = String(text || "").trim().toLowerCase();
   if (!query) return [];
   const name = (p) => String(p.name || p.code || "").toLowerCase();
-  const label = (p) => `${name(p)} (${p.code})`;
-  const exact = people.filter((p) => label(p) === query || name(p) === query || String(p.code) === query);
+  const labels = (p) => [`${name(p)} (${p.code})`, `${name(p)} (${maskNo(p.code)})`];
+  const exact = people.filter((p) => labels(p).includes(query) || name(p) === query || sameNo(p.code, query));
   if (exact.length) return exact;
-  return people.filter((p) => label(p).includes(query));
+  return people.filter((p) => labels(p).some((l) => l.includes(query)));
 }
 
 // 표에 등록한 사람(nrc_tracked_members)을 기록 목록의 '사람'과 같은 모양으로 만든다.

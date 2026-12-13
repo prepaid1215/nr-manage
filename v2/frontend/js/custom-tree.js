@@ -1,8 +1,9 @@
+import { maskNo } from "./member-no.js?v=20261213-11";
 import { supabase } from "./supabase.js?v=20260829-34";
-import { boxTreeHtml } from "./box-tree.js?v=20261128-1";
+import { boxTreeHtml } from "./box-tree.js?v=20261213-11";
 import { buildPerformanceModel } from "./performance-calculator.js?v=20261108-3";
 import { buildPersons, litPersonTree, buildCodeView, litCodesOf, codeNotes } from "./custom-tree-logic.js?v=20261123-1";
-import { subtreeCard } from "./subtree-view.js?v=20261213-8";
+import { subtreeCard } from "./subtree-view.js?v=20261213-11";
 
 const EXCLUDE_TABLE = "nrc_custom_tree_exclusions";
 const PICK_TABLE = "nrc_custom_tree_picks";
@@ -87,7 +88,7 @@ export async function customTreePage(root, me, tools = {}) {
     .sort((a, b) => Number(a.userId) - Number(b.userId))
     .map(
       (row) =>
-        `<label class="ct-pickrow" data-ct-pickrow="${safe(row.userId)}"><input type="checkbox" data-ct-root="${safe(row.userId)}"${rids.includes(String(row.userId)) ? " checked" : ""}><span class="ct-pn">${safe(row.userId)}</span><b>${safe(row.userName)}</b><small>${safe(row.rankName || "")}/${safe(row.rankMaxName || "")}</small><small class="ct-pt">${safe(notes[String(row.userId)] || "")}</small></label>`,
+        `<label class="ct-pickrow" data-ct-pickrow="${safe(row.userId)}"><input type="checkbox" data-ct-root="${safe(row.userId)}"${rids.includes(String(row.userId)) ? " checked" : ""}><span class="ct-pn">${safe(maskNo(row.userId))}</span><b>${safe(row.userName)}</b><small>${safe(row.rankName || "")}/${safe(row.rankMaxName || "")}</small><small class="ct-pt">${safe(notes[String(row.userId)] || "")}</small></label>`,
     )
     .join("");
   const rootsSorted = () => [...rids].sort((a, b) => Number(a) - Number(b));
@@ -103,7 +104,7 @@ export async function customTreePage(root, me, tools = {}) {
     });
   const sectionHtml = (id) => {
     const row = model.byId.get(id);
-    return `<section class="ct-sec" data-ct-sec="${safe(id)}"><div class="ct-print-head">${safe(row.userName)} ${safe(id)} ${safe(notes[id] || "")} — 수집 ${safe(collectedText)}</div><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><b style="font-size:15px">${safe(row.userName)} ${safe(id)}</b> <small class="help">${safe(row.rankName || "")}/${safe(row.rankMaxName || "")} · ${safe(notes[id] || "")}</small><span style="margin-left:auto"></span><button type="button" class="secondary compact" data-ct-full>전체화면</button><button class="secondary compact" type="button" data-ct-print>인쇄</button><button type="button" class="secondary compact" data-ct-close="${safe(id)}" aria-label="닫기">×</button></div><div class="box-tree pannable-tree" style="margin-top:8px"><div class="tree-stage" data-ct-stage="${safe(id)}"></div></div></section>`;
+    return `<section class="ct-sec" data-ct-sec="${safe(id)}"><div class="ct-print-head">${safe(row.userName)} ${safe(maskNo(id))} ${safe(notes[id] || "")} — 수집 ${safe(collectedText)}</div><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><b style="font-size:15px">${safe(row.userName)} ${safe(maskNo(id))}</b> <small class="help">${safe(row.rankName || "")}/${safe(row.rankMaxName || "")} · ${safe(notes[id] || "")}</small><span style="margin-left:auto"></span><button type="button" class="secondary compact" data-ct-full>전체화면</button><button class="secondary compact" type="button" data-ct-print>인쇄</button><button type="button" class="secondary compact" data-ct-close="${safe(id)}" aria-label="닫기">×</button></div><div class="box-tree pannable-tree" style="margin-top:8px"><div class="tree-stage" data-ct-stage="${safe(id)}"></div></div></section>`;
   };
   const composedSectionHtml = () =>
     `<section class="ct-sec" data-ct-composed><div class="ct-print-head">내가 구성한 계보도 — 불 켠 사람 ${number(picks.size)}명 · 수집 ${safe(collectedText)}</div><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><h3 style="margin:0">내가 구성한 계보도</h3><span style="margin-left:auto"></span><button type="button" class="secondary compact" data-ct-full>전체화면</button><button class="secondary compact" type="button" data-ct-print>인쇄</button></div><p class="help">불 켜진 사람만 모았습니다. 켜지 않은 사람은 빠지고, 그 아래 켜진 사람은 윗사람 밑에 붙습니다.</p><div id="ctComposed"></div></section>`;
