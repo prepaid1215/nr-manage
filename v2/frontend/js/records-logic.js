@@ -245,13 +245,37 @@ export function toGridCsv(grid, people, metricLabel) {
 }
 
 // 이름·코드를 입력해 사람을 찾는다. 정확히 같은 이름/코드/"이름 (코드)"가 있으면 그것만, 없으면 일부 일치로 찾는다.
-// 여러 이름 입력(줄바꿈·쉼표·세미콜론·탭)을 나눈다. 빈 칸·중복은 빼고 입력 순서를 지킨다. 한 이름은 30자까지(서버 제한).
-export function splitNames(text) {
-  const seen = new Set();
-  return String(text || "")
-    .split(/[\n,;\t、，]+/)
-    .map((name) => name.trim())
-    .filter((name) => name && name.length <= 30 && !seen.has(name) && seen.add(name));
+// 하위 계보(10단계 밖 하위 보기와 같은 rstLst)를 사람 단위로 묶는다. 본·서브1·서브2는 기록 탭과 같은 규칙(labelCodes),
+// 묶이지 않는 코드는 단독. 위 단계부터, 같은 단계는 계보 순서대로. depth: 기준 회원 0부터.
+export function subtreeGroups(rstLst) {
+  const list = (rstLst || []).filter((r) => /^\d+$/.test(String(r?.userId ?? "")));
+  const byId = new Map(list.map((r) => [String(r.userId), r]));
+  const depthOf = new Map();
+  const depth = (id, guard = 0) => {
+    if (depthOf.has(id)) return depthOf.get(id);
+    const parent = String(byId.get(id)?.ppId ?? "");
+    const d = parent && byId.has(parent) && guard < 500 ? depth(parent, guard + 1) + 1 : 0;
+    depthOf.set(id, d);
+    return d;
+  };
+  const labels = labelCodes(list.map((r) => ({ user_id: String(r.userId), user_name: r.userName })));
+  const groups = [];
+  list.forEach((r, index) => {
+    const id = String(r.userId);
+    const label = labels.get(id);
+    if (label !== "본" && label !== "단독") return;
+    const codes = label === "본" ? [[id, "본"], [String(Number(id) + 1), "서브1"], [String(Number(id) + 2), "서브2"]] : [[id, "단독"]];
+    groups.push({
+      code: id,
+      name: r.userName || "",
+      rankCd: r.rankCd || "",
+      rankName: r.rankNewName || r.rankName || "",
+      depth: depth(id),
+      index,
+      codes: codes.map(([userId, role]) => ({ userId, role, rankCd: byId.get(userId)?.rankCd || "", rankName: byId.get(userId)?.rankNewName || byId.get(userId)?.rankName || "" })),
+    });
+  });
+  return groups.sort((a, b) => a.depth - b.depth || a.index - b.index);
 }
 
 // 이름·"이름 (*번호)"·회원번호(*893496 / 893496 / 2893496)로 찾는다. 화면의 번호는 앞자리를 *로 가린 모양이다(member-no.js).

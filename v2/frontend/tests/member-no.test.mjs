@@ -21,7 +21,21 @@ assert.deepEqual(matchPeople(ppl, "*893496").map((p) => p.code), ["2893496"], "�
 assert.deepEqual(matchPeople(ppl, "고길형 (*926186)").map((p) => p.code), ["2926186"], "목록 값(가린 번호)으로 찾기");
 assert.deepEqual(matchPeople(ppl, "2926186").map((p) => p.code), ["2926186"]);
 console.log("Member number tests passed.");
-import { splitNames } from "../js/records-logic.js";
-assert.deepEqual(splitNames("홍길동, 김철수\n이영희;홍길동\n\n 박민수 "), ["홍길동", "김철수", "이영희", "박민수"]);
-assert.deepEqual(splitNames(""), []);
-console.log("Split names tests passed.");
+import { subtreeGroups } from "../js/records-logic.js";
+const rst = [
+  { userId: "2926186", userName: "고길형", ppId: "", rankName: "GD" },
+  { userId: "2926187", userName: "고길형", ppId: "2926186" },
+  { userId: "2926188", userName: "고길형", ppId: "2926186" },
+  { userId: "3000010", userName: "가나다", ppId: "2926187", rankName: "RD", rankCd: "40" },
+  { userId: "3000011", userName: "가나다", ppId: "3000010" },
+  { userId: "3000012", userName: "가나다", ppId: "3000010" },
+  { userId: "3100000", userName: "단독이", ppId: "2926188" },
+];
+const g = subtreeGroups(rst);
+assert.deepEqual(g.map((x) => [x.code, x.depth, x.codes.map((c) => c.role).join("/")]), [
+  ["2926186", 0, "본/서브1/서브2"],
+  ["3100000", 2, "단독"],
+  ["3000010", 2, "본/서브1/서브2"],
+].sort((a, b) => a[1] - b[1] || (a[0] === "3000010" ? -1 : 1)));
+assert.equal(g.find((x) => x.code === "3000010").rankName, "RD");
+console.log("Subtree group tests passed.");

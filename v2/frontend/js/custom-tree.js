@@ -3,7 +3,7 @@ import { supabase } from "./supabase.js?v=20260829-34";
 import { boxTreeHtml } from "./box-tree.js?v=20261213-11";
 import { buildPerformanceModel } from "./performance-calculator.js?v=20261108-3";
 import { buildPersons, litPersonTree, buildCodeView, litCodesOf, codeNotes } from "./custom-tree-logic.js?v=20261123-1";
-import { subtreeCard } from "./subtree-view.js?v=20261213-11";
+import { subtreeCard } from "./subtree-view.js?v=20261213-13";
 
 const EXCLUDE_TABLE = "nrc_custom_tree_exclusions";
 const PICK_TABLE = "nrc_custom_tree_picks";

@@ -22,11 +22,11 @@ import { performancePage } from "./performance.js?v=20261213-11";
 import { manualClosePage } from "./manual-close.js?v=20261213-11";
 import { customTreePage } from "./custom-tree.js?v=20261213-11";
 import { closingLabPage } from "./closing-lab.js?v=20261213-11";
-import { recordsPage } from "./records.js?v=20261213-12";
+import { recordsPage } from "./records.js?v=20261213-13";
 import { scheduleTimeNote, missingRecordSchedules, scheduleKind } from "./schedule-hint.js?v=20261212-5";
 import { teamPage } from "./team.js?v=20261101-10";
 import { localDate, monthRange } from "./date.js?v=20260829-25";
-import { weekAt, weekDashboard, monthDates, nextDate, kstDate } from "./records-logic.js?v=20261213-12";
+import { weekAt, weekDashboard, monthDates, nextDate, kstDate } from "./records-logic.js?v=20261213-13";
 import { memberLineMetrics } from "./line-metrics.js?v=20261108-2";
 import { friendlyError } from "./errors.js?v=20260830-1";
 import { adminPage, isAppAdmin } from "./admin.js?v=20261213-11";
@@ -536,7 +536,7 @@ async function show(page, options) {
   if (page === "education") return educationPage($("content"), me);
   if (page === "organization") return organizationDashboard();
   if (page === "mytree") return customTreePage($("content"), me, { lookupMember: lookupMemberOnPc, fetchSubtree: fetchSubtreeOnPc });
-  if (page === "records") return recordsPage($("content"), me, { lookupMember: lookupMemberOnPc, recordTools, openCollection: collection });
+  if (page === "records") return recordsPage($("content"), me, { lookupMember: lookupMemberOnPc, fetchSubtree: fetchSubtreeOnPc, recordTools, openCollection: collection });
   if (page === "performance") {
     $("content").innerHTML =
       '<div class="view-tabs perf-subtabs"><button class="active" data-ptab="close" type="button">마감 계산</button><button data-ptab="lab" type="button">추천·제외</button><button data-ptab="sum" type="button">목표합 추천</button></div><div id="perfClose"><div id="mcHost"></div><details class="card" id="oldCalc" style="margin:8px 0"><summary><b>자동 추천 계산기 (기존 방식)</b></summary><div id="oldCalcHost"></div></details></div><div id="perfLab" hidden></div><div id="perfSum" hidden></div>';

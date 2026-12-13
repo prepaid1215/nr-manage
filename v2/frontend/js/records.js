@@ -1,8 +1,9 @@
 import { maskNo } from "./member-no.js?v=20261213-11";
 import { supabase } from "./supabase.js?v=20260829-34";
-import { splitNames, closingRound, withDeltas, toPeopleCsv, labelCodes, groupPeople, personValue, GRID_METRICS, monthDates, nextDate, buildGrid, toGridCsv, matchPeople, trackedPeople, kstDate, snapshotRows, withProvisional, finalPreviewRows, FINAL_RULE_START, closingRound as closingRoundOf, moveCode, dropCode, weekSummaries, lineNames } from "./records-logic.js?v=20261213-12";
+import { subtreeGroups, closingRound, withDeltas, toPeopleCsv, labelCodes, groupPeople, personValue, GRID_METRICS, monthDates, nextDate, buildGrid, toGridCsv, matchPeople, trackedPeople, kstDate, snapshotRows, withProvisional, finalPreviewRows, FINAL_RULE_START, closingRound as closingRoundOf, moveCode, dropCode, weekSummaries, lineNames } from "./records-logic.js?v=20261213-13";
 import { recordSetupCard } from "./record-setup.js?v=20261213-2";
 import { growthPane } from "./growth-view.js?v=20261213-11";
+import { savedViewsKey, loadViews, saveViews, upsertView } from "./subtree-view.js?v=20261213-13";
 import { buildSeries, signalFor, lineAssessment, DAILY_RULE, lastDay as monthLast } from "./growth-logic.js?v=20261213-10";
 
 // 기록 탭: 매일 저장된 코드별 대실적·소실적·실회선을 날짜별로 보고 엑셀(CSV)로 내려받는다.
@@ -209,7 +210,7 @@ export async function recordsPage(root, me, tools = {}) {
     }
     const accounts = [...new Set(recent.map((row) => row.source_account_id))].sort();
     $("rcInfo").textContent = "매일 저장된 사람별 서브1·서브2의 대실적·소실적·회선수입니다. 이전 기록일과 비교한 증감이 함께 나옵니다.";
-    $("rcBody").innerHTML = `<div class="rc-controls" id="rcAccountBar"><label>계정<select id="rcAccountMain">${accounts.map((a) => `<option value="${safe(a)}">${safe(a)}</option>`).join("")}</select></label></div><div class="view-tabs"><button class="active" id="rcTabDay" type="button">날짜별 보기</button><button id="rcTabWeek" type="button">주차별 보기</button><button id="rcTabOne" type="button">하루 보기</button><button id="rcTabGrowth" type="button">성장 분석</button></div><div id="rcGridPane"><button type="button" id="rcGridToggle" aria-controls="rcGridFilters" aria-expanded="false"><strong>조회 설정</strong><span id="rcFilterSummary"></span></button><div class="rc-controls" id="rcGridFilters"><label>기간(월)<input id="rcMonth" type="month"></label><label>값<select id="rcMetric">${GRID_METRICS.map(([key, label]) => `<option value="${key}">${label}</option>`).join("")}</select></label><label class="check" title="매출 기록실과 같은 규칙: 당일 증가액을 직전 3개월 같은 날짜 평균과 비교"><input id="rcSignal" type="checkbox"> 매출 변화 색상</label><button class="secondary compact" id="rcGridCsv" type="button">엑셀(CSV) 내려받기</button></div><p class="help" id="rcSignalHelp" hidden></p><div class="rc-ptabs" id="rcPTabs"></div><div id="rcAddBox" class="rc-addbox" hidden><input id="rcAddPerson" list="rcPeopleList" placeholder="이름 입력 (목록에 없으면 NRC에서 검색)" autocomplete="off"><button class="secondary compact" id="rcNrcFind" type="button">NRC에서 찾기</button><datalist id="rcPeopleList"></datalist><div class="rc-bulk" id="rcBulk"><div class="rc-bulk-head"><b>여러 명 한 번에 추가</b><input id="rcBulkFilter" placeholder="이름·번호로 좁히기" autocomplete="off"><label class="check"><input id="rcBulkAll" type="checkbox"> 보이는 사람 모두 선택</label><button class="compact" id="rcBulkAdd" type="button" disabled>선택한 사람 추가</button></div><div class="rc-bulk-list" id="rcBulkList"></div></div><div class="rc-bulk" id="rcMulti"><div class="rc-bulk-head"><b>목록에 없는 사람 여러 명 한 번에 찾아 등록</b></div><textarea id="rcMultiNames" rows="3" placeholder="이름을 줄바꿈이나 쉼표로 나눠 입력 (예: 홍길동, 김철수, 이영희)"></textarea><div class="rc-bulk-head" style="margin:6px 0 0"><button class="compact" id="rcMultiRun" type="button">NRC에서 모두 찾아 등록</button><button class="secondary compact" id="rcMultiStop" type="button" hidden>멈추기</button><span class="help" id="rcMultiHint">한 명씩 차례로 찾습니다(한 명에 30초~1분). 찾는 동안 이 화면을 열어 두세요. 한 명으로 정확히 찾아진 사람은 바로 표에 등록하고, 같은 이름이 여러 명이면 아래 결과에서 골라 등록합니다.</span></div></div></div><p class="help" id="rcLookupStatus"></p><div id="rcLookup"></div><div class="rc-wrap" id="rcGridTable"></div><p class="help">"전체" 탭은 탭으로 열어 둔 사람들의 서브1·서브2를 한 표로 보여 주고, 이름 탭은 그 사람만 보여 줍니다. 이름 탭 끝의 ×는 탭 닫기, +는 사람 추가입니다. 10단계 밖의 하위는 "NRC에서 찾기"로 찾은 뒤 "표에 등록"하면 다음 수집부터 매일 기록됩니다. 노란 줄은 마감일(8일·15일·23일·말일)입니다. 기록이 없는 날은 "-"입니다. 오늘 칸은 오늘 수집한 최신 값을 회색 기울임으로 미리 보여 주고, 공식 기록이 만들어지면 그 값으로 바뀝니다. 날짜 칸은 그날 저녁 6시~자정에 마지막으로 수집한 값이고, 마감일 아래의 "최종마감" 줄은 마감 다음날 0~6시에 마지막으로 수집한 값입니다. 공식 기록은 다음 날 오전 6시 30분 이후에 만들어지며, 그 시간대에 수집이 없으면 "-"로 둡니다. 기록은 매일 한 번 쌓이므로 처음에는 비어 있고 날이 지날수록 채워집니다.</p></div><div id="rcWeekPane" hidden><div class="rc-controls"><label>기간(월)<input id="rcWeekMonth" type="month"></label><button class="secondary compact" id="rcWeekPrev" type="button">◀ 이전 달</button><button class="secondary compact" id="rcWeekNext" type="button">다음 달 ▶</button></div><div class="rc-weeks" id="rcWeeks"></div><p class="help">내 서브1·서브2의 주차별 값입니다. 1주차는 1~8일, 2주차는 9~15일, 3주차는 16~23일, 4주차는 24일~말일이며, 마감일이 지나면 완료로 표시됩니다. <b>마감 전</b>은 마감일 당일 저녁(18~24시)에 마지막으로 수집한 총실적(본인+대+소)이고, <b>마감 후</b>는 마감 다음 날 0~6시에 수집한 최종마감 기록입니다. 값 옆의 대실적·소실적은 두 값을 비교해 큰 쪽·작은 쪽에 붙입니다. 기록은 지우지 않고 계속 보관되어 이전 달로 돌아가 볼 수 있습니다. 기록이 없는 곳은 "-"입니다.</p></div><div id="rcGrowthPane" hidden></div><div id="rcDayPane" hidden><div class="rc-controls"><label>계정<select id="rcAccount">${accounts.map((a) => `<option value="${safe(a)}">${safe(a)}</option>`).join("")}</select></label><div class="rc-datebox"><button class="secondary compact" id="rcPrev" type="button">◀ 이전</button><input id="rcDate" type="date"><button class="secondary compact" id="rcNext" type="button">다음 ▶</button></div><label>검색<input id="rcSearch" placeholder="이름 또는 코드"></label><label class="check"><input id="rcMain" type="checkbox"> 본코드도 보기</label><button class="secondary compact" id="rcCsv" type="button">엑셀(CSV) 내려받기</button></div><p class="help"><span id="rcRound"></span> <span id="rcMeta"></span> · <span id="rcCount"></span></p><div class="rc-wrap" id="rcTable"></div><p class="help">증감은 바로 이전에 기록된 날짜와 비교한 값입니다. 실회선이 "미수집"이면 그날 읽지 못한 값이며 0과 다릅니다. 마감일은 8일·15일·23일·말일입니다. 본코드는 마감 계산에만 쓰여서 기본으로 숨겼습니다(“본코드도 보기”로 표시). 이름 아래 작은 숫자는 본코드 번호입니다.</p></div>`;
+    $("rcBody").innerHTML = `<div class="rc-controls" id="rcAccountBar"><label>계정<select id="rcAccountMain">${accounts.map((a) => `<option value="${safe(a)}">${safe(a)}</option>`).join("")}</select></label></div><div class="view-tabs"><button class="active" id="rcTabDay" type="button">날짜별 보기</button><button id="rcTabWeek" type="button">주차별 보기</button><button id="rcTabOne" type="button">하루 보기</button><button id="rcTabGrowth" type="button">성장 분석</button></div><div id="rcGridPane"><button type="button" id="rcGridToggle" aria-controls="rcGridFilters" aria-expanded="false"><strong>조회 설정</strong><span id="rcFilterSummary"></span></button><div class="rc-controls" id="rcGridFilters"><label>기간(월)<input id="rcMonth" type="month"></label><label>값<select id="rcMetric">${GRID_METRICS.map(([key, label]) => `<option value="${key}">${label}</option>`).join("")}</select></label><label class="check" title="매출 기록실과 같은 규칙: 당일 증가액을 직전 3개월 같은 날짜 평균과 비교"><input id="rcSignal" type="checkbox"> 매출 변화 색상</label><button class="secondary compact" id="rcGridCsv" type="button">엑셀(CSV) 내려받기</button></div><p class="help" id="rcSignalHelp" hidden></p><div class="rc-ptabs" id="rcPTabs"></div><div id="rcAddBox" class="rc-addbox" hidden><input id="rcAddPerson" list="rcPeopleList" placeholder="이름 입력 (목록에 없으면 NRC에서 검색)" autocomplete="off"><button class="secondary compact" id="rcNrcFind" type="button">NRC에서 찾기</button><datalist id="rcPeopleList"></datalist><div class="rc-bulk" id="rcBulk"><div class="rc-bulk-head"><b>여러 명 한 번에 추가</b><input id="rcBulkFilter" placeholder="이름·번호로 좁히기" autocomplete="off"><label class="check"><input id="rcBulkAll" type="checkbox"> 보이는 사람 모두 선택</label><button class="compact" id="rcBulkAdd" type="button" disabled>선택한 사람 추가</button></div><div class="rc-bulk-list" id="rcBulkList"></div></div><div class="rc-bulk" id="rcSub"><div class="rc-bulk-head"><b>목록에 없는 사람: 하위 계보에서 한 번에 가져와 등록</b></div><div class="rc-bulk-head"><input id="rcSubBase" list="rcSubBaseList" placeholder="기준 회원 이름 또는 번호 (예: 고길형)" autocomplete="off"><datalist id="rcSubBaseList"></datalist><button class="compact" id="rcSubFetch" type="button">하위 가져오기</button><span class="help">기준 회원 아래 10단계를 NRC에서 한 번(로그인 1회)에 가져옵니다. 1~5분 걸리며 수집 PC(NRC Sync 20261213 이상)가 처리합니다.</span></div><div class="rc-bulk-head" id="rcSubSaved"></div><div id="rcSubPick" hidden><div class="rc-bulk-head"><span class="help" id="rcSubInfo"></span><input id="rcSubFilter" placeholder="이름·번호로 좁히기" autocomplete="off"><label class="check"><input id="rcSubAll" type="checkbox"> 보이는 사람 모두 선택</label><button class="compact" id="rcSubAdd" type="button" disabled>선택한 사람 표에 등록</button></div><div class="rc-bulk-list" id="rcSubList"></div></div></div></div></div></div><p class="help" id="rcLookupStatus"></p><div id="rcLookup"></div><div class="rc-wrap" id="rcGridTable"></div><p class="help">"전체" 탭은 탭으로 열어 둔 사람들의 서브1·서브2를 한 표로 보여 주고, 이름 탭은 그 사람만 보여 줍니다. 이름 탭 끝의 ×는 탭 닫기, +는 사람 추가입니다. 10단계 밖의 하위는 "NRC에서 찾기"로 찾은 뒤 "표에 등록"하면 다음 수집부터 매일 기록됩니다. 노란 줄은 마감일(8일·15일·23일·말일)입니다. 기록이 없는 날은 "-"입니다. 오늘 칸은 오늘 수집한 최신 값을 회색 기울임으로 미리 보여 주고, 공식 기록이 만들어지면 그 값으로 바뀝니다. 날짜 칸은 그날 저녁 6시~자정에 마지막으로 수집한 값이고, 마감일 아래의 "최종마감" 줄은 마감 다음날 0~6시에 마지막으로 수집한 값입니다. 공식 기록은 다음 날 오전 6시 30분 이후에 만들어지며, 그 시간대에 수집이 없으면 "-"로 둡니다. 기록은 매일 한 번 쌓이므로 처음에는 비어 있고 날이 지날수록 채워집니다.</p></div><div id="rcWeekPane" hidden><div class="rc-controls"><label>기간(월)<input id="rcWeekMonth" type="month"></label><button class="secondary compact" id="rcWeekPrev" type="button">◀ 이전 달</button><button class="secondary compact" id="rcWeekNext" type="button">다음 달 ▶</button></div><div class="rc-weeks" id="rcWeeks"></div><p class="help">내 서브1·서브2의 주차별 값입니다. 1주차는 1~8일, 2주차는 9~15일, 3주차는 16~23일, 4주차는 24일~말일이며, 마감일이 지나면 완료로 표시됩니다. <b>마감 전</b>은 마감일 당일 저녁(18~24시)에 마지막으로 수집한 총실적(본인+대+소)이고, <b>마감 후</b>는 마감 다음 날 0~6시에 수집한 최종마감 기록입니다. 값 옆의 대실적·소실적은 두 값을 비교해 큰 쪽·작은 쪽에 붙입니다. 기록은 지우지 않고 계속 보관되어 이전 달로 돌아가 볼 수 있습니다. 기록이 없는 곳은 "-"입니다.</p></div><div id="rcGrowthPane" hidden></div><div id="rcDayPane" hidden><div class="rc-controls"><label>계정<select id="rcAccount">${accounts.map((a) => `<option value="${safe(a)}">${safe(a)}</option>`).join("")}</select></label><div class="rc-datebox"><button class="secondary compact" id="rcPrev" type="button">◀ 이전</button><input id="rcDate" type="date"><button class="secondary compact" id="rcNext" type="button">다음 ▶</button></div><label>검색<input id="rcSearch" placeholder="이름 또는 코드"></label><label class="check"><input id="rcMain" type="checkbox"> 본코드도 보기</label><button class="secondary compact" id="rcCsv" type="button">엑셀(CSV) 내려받기</button></div><p class="help"><span id="rcRound"></span> <span id="rcMeta"></span> · <span id="rcCount"></span></p><div class="rc-wrap" id="rcTable"></div><p class="help">증감은 바로 이전에 기록된 날짜와 비교한 값입니다. 실회선이 "미수집"이면 그날 읽지 못한 값이며 0과 다릅니다. 마감일은 8일·15일·23일·말일입니다. 본코드는 마감 계산에만 쓰여서 기본으로 숨겼습니다(“본코드도 보기”로 표시). 이름 아래 작은 숫자는 본코드 번호입니다.</p></div>`;
 
     const first = async (account) => {
       const rows = await latest(account);
@@ -353,10 +354,14 @@ export async function recordsPage(root, me, tools = {}) {
         $("rcAddBox").hidden = !$("rcAddBox").hidden;
         if (!$("rcAddBox").hidden) {
           renderBulk();
+          renderSub();
           $("rcAddPerson").focus();
         }
       };
-      if (!$("rcAddBox").hidden) renderBulk();
+      if (!$("rcAddBox").hidden) {
+        renderBulk();
+        renderSub();
+      }
       if ($("rcUntrack")) $("rcUntrack").onclick = untrack;
     };
     const untrack = async () => {
@@ -788,85 +793,181 @@ export async function recordsPage(root, me, tools = {}) {
       }
     };
     $("rcNrcFind").onclick = () => nrcLookup($("rcAddPerson").value);
-    // 목록에 없는 사람 여러 명: 이름마다 차례로 NRC에서 찾고(서버 대기열 → 수집 PC), 한 사람으로 정확히 찾아지면 바로 표에 등록한다.
-    // 같은 이름이 여러 명이거나 못 찾은 이름은 결과 카드로 남겨 직접 고르게 한다.
-    let multiStop = false;
-    $("rcMultiStop").onclick = () => {
-      multiStop = true;
-      $("rcMultiStop").disabled = true;
-      $("rcLookupStatus").textContent = "지금 찾는 사람까지만 마치고 멈춥니다...";
+    // ---- 하위 계보에서 여러 명 한 번에 등록 ----
+    // 기준 회원 한 명의 아래 10단계를 서버 대기열 kind='subtree'(내 계보도 "10단계 밖 하위 보기"와 같은 작업, 로그인 1회)로 가져와
+    // 아직 기록되지 않는 사람을 체크 목록으로 보여 주고, 고른 사람의 본·서브1·서브2를 한 번에 nrc_tracked_members에 등록한다.
+    // 가져온 계보는 내 계보도와 같은 저장소(최근 5개)에 넣어 두어 다시 가져오지 않고 쓸 수 있다.
+    const TRACK_LIMIT = 150; // 수집기가 한 번에 조회하는 등록 코드 수(scrape_tracked_members limit)
+    const subKey = savedViewsKey(me.id);
+    const sub = { view: null, picked: new Set(), busy: false };
+    const subTaken = () => new Set([...groupPeople(state.rows).people.map((p) => p.code), ...state.rows.map((r) => String(r.user_id)), ...state.tracked.map((r) => String(r.group_id || r.user_id)), ...state.tracked.map((r) => String(r.user_id))]);
+    const subCandidates = () => {
+      if (!sub.view) return [];
+      const taken = subTaken();
+      const rest = subtreeGroups(sub.view.rstLst).filter((g) => !g.codes.some((c) => taken.has(c.userId)));
+      const q = $("rcSubFilter").value.trim();
+      return q ? rest.filter((g) => matchPeople([{ code: g.code, name: g.name }], q).length) : rest;
     };
-    $("rcMultiRun").onclick = async () => {
-      const names = splitNames($("rcMultiNames").value);
-      if (!names.length || lookingUp) return;
-      if (!tools.lookupMember) {
-        $("rcError").textContent = "NRC 검색을 사용할 수 없습니다. 페이지를 새로고침해 주세요.";
+    const subSaleOf = (id) => {
+      const m = (sub.view?.members || []).find((row) => String(row.userId) === String(id));
+      return m ? Number(m.ordPv || 0) + Number(m.maxPv || 0) + Number(m.minPv || 0) : null;
+    };
+    const renderSub = () => {
+      const views = loadViews(subKey);
+      $("rcSubBaseList").innerHTML = peopleOf().map((p) => `<option value="${safe(p.name || p.code)} (${safe(maskNo(p.code))})"></option>`).join("");
+      $("rcSubSaved").innerHTML = views.length
+        ? `<span class="help">이미 가져온 하위:</span>${views.map((v) => `<button type="button" class="secondary compact${sub.view && String(sub.view.rootId) === String(v.rootId) ? " active" : ""}" data-rc-subview="${safe(v.rootId)}">${safe(v.rootName || maskNo(v.rootId))} ${safe(maskNo(v.rootId))} · ${safe(v.fetchedAt ? new Date(v.fetchedAt).toLocaleDateString("ko-KR") : "")}</button>`).join("")}`
+        : "";
+      $("rcSubSaved").querySelectorAll("[data-rc-subview]").forEach((button) => {
+        button.onclick = () => {
+          sub.view = loadViews(subKey).find((v) => String(v.rootId) === button.dataset.rcSubview) || null;
+          sub.picked.clear();
+          $("rcSubFilter").value = "";
+          renderSub();
+        };
+      });
+      $("rcSubPick").hidden = !sub.view;
+      if (!sub.view) return;
+      const all = subtreeGroups(sub.view.rstLst);
+      const list = subCandidates();
+      const taken = subTaken();
+      const fresh = all.filter((g) => !g.codes.some((c) => taken.has(c.userId))).length;
+      $("rcSubInfo").textContent = `${sub.view.rootName || ""} ${maskNo(sub.view.rootId)} 기준 ${all.length}명 중 아직 기록하지 않는 사람 ${fresh}명`;
+      $("rcSubList").innerHTML = list.length
+        ? list
+            .map((g) => {
+              const sale = g.codes.filter((c) => c.role !== "본").map((c) => subSaleOf(c.userId)).filter((v) => v != null);
+              return `<label class="rc-bulk-row"><input type="checkbox" data-rc-sub="${safe(g.code)}"${sub.picked.has(g.code) ? " checked" : ""}><b>${safe(g.name || maskNo(g.code))}</b><small>${safe(maskNo(g.code))} · ${g.depth}단계${g.rankName ? ` · ${safe(g.rankName)}` : ""}${g.codes.length === 1 ? " · 단독" : ""}${sale.length ? ` · ${number(sale.reduce((a, b) => a + b, 0))}` : ""}</small></label>`;
+            })
+            .join("")
+        : `<p class="help">${$("rcSubFilter").value.trim() ? "맞는 사람이 없습니다." : "이 하위의 사람은 모두 이미 기록하고 있습니다."}</p>`;
+      $("rcSubList").querySelectorAll("[data-rc-sub]").forEach((box) => {
+        box.onchange = () => {
+          if (box.checked) sub.picked.add(box.dataset.rcSub);
+          else sub.picked.delete(box.dataset.rcSub);
+          syncSub();
+        };
+      });
+      syncSub();
+    };
+    const subPickedGroups = () => {
+      const taken = subTaken();
+      return sub.view ? subtreeGroups(sub.view.rstLst).filter((g) => sub.picked.has(g.code) && !g.codes.some((c) => taken.has(c.userId))) : [];
+    };
+    const syncSub = () => {
+      const shown = subCandidates().map((g) => g.code);
+      const picked = subPickedGroups();
+      const used = new Set(state.tracked.map((r) => String(r.user_id))).size;
+      const adding = picked.reduce((n, g) => n + g.codes.length, 0);
+      const over = used + adding > TRACK_LIMIT;
+      $("rcSubAdd").disabled = !picked.length || over || sub.busy;
+      $("rcSubAdd").textContent = picked.length ? `선택한 ${picked.length}명 표에 등록` : "선택한 사람 표에 등록";
+      $("rcSubAll").checked = shown.length > 0 && shown.every((code) => sub.picked.has(code));
+      $("rcSubAll").disabled = !shown.length;
+      if (over) $("rcError").textContent = `등록 회원은 코드 ${TRACK_LIMIT}개(본·서브 포함, 약 ${Math.floor(TRACK_LIMIT / 3)}명)까지 매일 기록할 수 있습니다. 지금 ${used}개 + 고른 ${adding}개라 넘칩니다. 고른 사람을 줄여 주세요.`;
+      else if (/^등록 회원은 코드/.test($("rcError").textContent)) $("rcError").textContent = "";
+    };
+    $("rcSubFilter").oninput = renderSub;
+    $("rcSubAll").onchange = () => {
+      const shown = subCandidates().map((g) => g.code);
+      if ($("rcSubAll").checked) shown.forEach((code) => sub.picked.add(code));
+      else shown.forEach((code) => sub.picked.delete(code));
+      renderSub();
+    };
+    // 기준 회원 정하기: 기록 목록의 사람(이름·번호)이면 그 본코드, 7자리 번호면 그 번호, 아니면 NRC 이름 찾기로 한 사람일 때만.
+    const subBase = async (text) => {
+      const found = matchPeople(peopleOf(), text);
+      if (found.length === 1) return { userId: found[0].code, userName: found[0].name || "", rankCd: found[0].main?.rank_cd || "" };
+      if (found.length > 1) throw Error(`"${text}"와 일치하는 사람이 ${found.length}명입니다. 목록에서 골라 주세요.`);
+      const digits = text.replace(/\D/g, "");
+      if (/^\d{7,}$/.test(text.trim())) return { userId: digits, userName: "", rankCd: "" };
+      if (!tools.lookupMember) throw Error("NRC 검색을 사용할 수 없습니다. 페이지를 새로고침해 주세요.");
+      $("rcLookupStatus").textContent = `기준 회원 "${text}"을(를) NRC에서 찾는 중입니다(30초~1분)...`;
+      const result = await tools.lookupMember(text, state.account, () => {});
+      const members = (result.members || []).filter((m) => !m.error && /^\d+$/.test(String(m.userId || "")));
+      const mains = members.filter((m) => m.role === "본" || m.role === "단독");
+      if (mains.length !== 1) throw Error(mains.length ? `"${text}" 이름이 ${mains.length}명입니다. 7자리 회원번호로 입력해 주세요.` : `내 산하에서 "${text}"을(를) 찾지 못했습니다.`);
+      return { userId: String(mains[0].userId), userName: mains[0].userName || text, rankCd: mains[0].rankCd || "" };
+    };
+    $("rcSubFetch").onclick = async () => {
+      const text = $("rcSubBase").value.trim(); // "이름 (*번호)"도 matchPeople이 받는다
+      if (!text || sub.busy) return;
+      if (!tools.fetchSubtree) {
+        $("rcError").textContent = "하위 가져오기를 사용할 수 없습니다. 페이지를 새로고침해 주세요.";
         return;
       }
-      lookingUp = true;
-      multiStop = false;
-      $("rcMultiRun").disabled = $("rcNrcFind").disabled = true;
-      $("rcMultiStop").hidden = false;
-      $("rcMultiStop").disabled = false;
+      sub.busy = true;
+      $("rcSubFetch").disabled = true;
       $("rcError").textContent = "";
-      const recorded = new Set(groupPeople(state.rows).people.map((p) => p.code));
-      const done = { added: [], already: [], pick: [], missing: [], failed: [] };
-      const left = [];
-      for (let i = 0; i < names.length; i += 1) {
-        const name = names[i];
-        if (multiStop) {
-          left.push(...names.slice(i));
-          break;
-        }
-        const head = `${i + 1}/${names.length} "${name}"`;
-        $("rcLookupStatus").textContent = `${head} 찾기 요청을 보내는 중입니다...`;
-        try {
-          const result = await tools.lookupMember(name, state.account, (phase) => {
-            const text = { queued: "수집 PC가 요청을 받는 중입니다...", running: "NRC에서 찾는 중입니다(30초~1분)...", local: "이 PC의 NRC Sync로 찾는 중입니다(30초~1분)..." }[phase];
-            if (text) $("rcLookupStatus").textContent = `${head} ${text}`;
-          });
-          const item = { name: result.name || name, payDate: result.payDate, total: result.total || 0, members: result.members || [], sourceAccountId: result.sourceAccountId || state.account, at: Date.now() };
-          const groups = [...new Set(item.members.filter((m) => m.group).map((m) => String(m.group)))];
-          if (!groups.length) {
-            done.missing.push(name);
-            continue;
-          }
-          if (groups.length > 1 || item.total > item.members.length) {
-            lookups.unshift(item);
-            done.pick.push(name);
-            continue;
-          }
-          const group = groups[0];
-          if (recorded.has(group) || isTracked(group)) {
-            if (!grid.codes.includes(group)) grid.codes.push(group);
-            done.already.push(name);
-            continue;
-          }
-          if (await registerFound(item, group, true)) done.added.push(name);
-          else {
-            lookups.unshift(item);
-            done.failed.push(name);
-          }
-        } catch (error) {
-          done.failed.push(`${name}(${error.message || error})`);
-        }
+      try {
+        const base = await subBase(text);
+        const label = `${base.userName} ${maskNo(base.userId)}`.trim();
+        $("rcLookupStatus").textContent = `${label} 아래 계보를 요청하는 중입니다...`;
+        const result = await tools.fetchSubtree(base, state.account, (step) => {
+          $("rcLookupStatus").textContent = step === "running" ? `${label}: 수집 PC가 NRC에서 계보와 매출을 읽는 중입니다(1~5분)...` : `${label}: 수집 PC를 기다리는 중입니다...`;
+        });
+        if (!Array.isArray(result?.rstLst) || !result.rstLst.length) throw Error("NRC에서 계보를 받지 못했습니다.");
+        const view = {
+          rootId: String(result.rootId || base.userId),
+          rootName: result.rootName || base.userName || "",
+          rankCd: base.rankCd || "",
+          sourceAccountId: result.sourceAccountId || state.account,
+          fetchedAt: new Date().toISOString(),
+          payDate: result.payDate || "",
+          total: Number(result.total || result.rstLst.length),
+          salesCount: Number(result.salesCount ?? (result.members || []).length),
+          rstLst: result.rstLst,
+          members: result.members || [],
+        };
+        saveViews(subKey, upsertView(loadViews(subKey), view));
+        sub.view = view;
+        sub.picked.clear();
+        $("rcSubFilter").value = "";
+        $("rcLookupStatus").textContent = `${label} 아래 ${number(view.total)}명을 가져왔습니다. 등록할 사람을 고르세요.`;
+      } catch (error) {
+        $("rcLookupStatus").textContent = "";
+        $("rcError").textContent = `하위를 가져오지 못했습니다: ${error?.message || error}`;
+      } finally {
+        sub.busy = false;
+        $("rcSubFetch").disabled = false;
+        renderSub();
       }
-      lookingUp = false;
-      $("rcMultiRun").disabled = $("rcNrcFind").disabled = false;
-      $("rcMultiStop").hidden = true;
-      $("rcMultiNames").value = [...left, ...done.missing, ...done.failed.map((n) => n.replace(/\(.*$/, ""))].join("\n");
-      saveTabs();
-      renderGridPickers();
-      drawGrid();
-      renderLookups();
-      const parts = [];
-      if (done.added.length) parts.push(`표에 등록 ${done.added.length}명(${done.added.join(", ")})`);
-      if (done.already.length) parts.push(`이미 기록 중 ${done.already.length}명(탭에 추가)`);
-      if (done.pick.length) parts.push(`같은 이름이 여러 명 ${done.pick.length}명(${done.pick.join(", ")}) — 아래 결과에서 골라 "표에 등록"`);
-      if (done.missing.length) parts.push(`못 찾음 ${done.missing.length}명(${done.missing.join(", ")})`);
-      if (done.failed.length) parts.push(`오류 ${done.failed.length}명(${done.failed.join(", ")})`);
-      if (left.length) parts.push(`멈춤으로 남은 ${left.length}명`);
-      $("rcLookupStatus").textContent = `${parts.join(" · ") || "처리한 이름이 없습니다."}${done.added.length ? ". 등록한 사람은 다음 수집부터 매일 기록됩니다." : ""}${$("rcMultiNames").value ? " 못 찾았거나 남은 이름은 입력 칸에 그대로 두었습니다." : ""}`;
+    };
+    $("rcSubAdd").onclick = async () => {
+      const groups = subPickedGroups();
+      if (!groups.length || sub.busy) return;
+      const account = sub.view.sourceAccountId || state.account;
+      if (account !== state.account) {
+        $("rcError").textContent = `이 하위는 NRC 계정 ${account}로 가져온 것이라 지금 계정(${state.account})에는 등록할 수 없습니다. 계정을 바꾸거나 다시 가져와 주세요.`;
+        return;
+      }
+      sub.busy = true;
+      $("rcSubAdd").disabled = true;
+      $("rcError").textContent = "";
+      const rows = groups.flatMap((g) =>
+        g.codes.map((c) => ({ owner_id: me.id, source_account_id: account, user_id: c.userId, user_name: g.name, rank_cd: c.rankCd || null, rank_name: c.rankName || null, role: c.role, group_id: g.code })),
+      );
+      try {
+        const { error } = await supabase.from("nrc_tracked_members").upsert(rows, { onConflict: "owner_id,source_account_id,user_id" });
+        if (error) throw error;
+        const ids = new Set(rows.map((r) => r.user_id));
+        state.tracked = [...state.tracked.filter((r) => !ids.has(String(r.user_id))), ...rows.map(({ user_id, user_name, rank_cd, rank_name, role, group_id }) => ({ user_id, user_name, rank_cd, rank_name, role, group_id }))];
+        for (const g of groups) if (!grid.codes.includes(g.code)) grid.codes.push(g.code);
+        grid.active = ALL;
+        sub.picked.clear();
+        saveTabs();
+        renderGridPickers();
+        drawGrid();
+        $("rcLookupStatus").textContent = `${groups.length}명(${groups.map((g) => g.name).join(", ")})을 표에 등록했습니다. 다음 수집부터 매일 기록되고, 첫 기록은 등록 뒤 저녁(18~24시) 수집을 마친 다음 날 오전 6시 30분 이후에 생깁니다.`;
+      } catch (error) {
+        const message = String(error.message || error);
+        $("rcError").textContent = /nrc_tracked_members|schema cache|does not exist/.test(message)
+          ? "표에 등록하는 기능이 아직 준비되지 않았습니다. Supabase에서 RUN_052_TRACKED_MEMBERS.sql을 한 번 실행해야 합니다."
+          : `표에 등록하지 못했습니다: ${message}`;
+      } finally {
+        sub.busy = false;
+        renderSub();
+      }
     };
     // 여러 명 한 번에 추가: 아직 탭에 없는 사람을 체크 목록으로 보여 주고, 고른 사람을 목록 순서대로 탭 끝에 붙인다.
     const bulkPicked = new Set();

@@ -28,7 +28,7 @@ export function pickableMembers(found) {
   return (found?.members || []).filter((m) => String(m.userId || "").replace(/\D/g, ""));
 }
 
-function loadViews(key) {
+export function loadViews(key) {
   try {
     const list = JSON.parse(localStorage.getItem(key) || "[]");
     return Array.isArray(list) ? list.filter((v) => v && v.rootId && Array.isArray(v.rstLst)) : [];
@@ -37,7 +37,7 @@ function loadViews(key) {
   }
 }
 
-function saveViews(key, list) {
+export function saveViews(key, list) {
   // 저장 공간이 부족하면 오래된 것부터 빼고 다시 시도한다. 끝내 못 넣어도 화면에는 그대로 보여 준다.
   for (let n = list.length; n > 0; n--) {
     try {
