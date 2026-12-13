@@ -1,6 +1,8 @@
 import { supabase } from "./supabase.js?v=20260829-34";
 import { closingRound, withDeltas, toPeopleCsv, labelCodes, groupPeople, personValue, GRID_METRICS, monthDates, nextDate, buildGrid, toGridCsv, matchPeople, trackedPeople, kstDate, snapshotRows, withProvisional, finalPreviewRows, FINAL_RULE_START, closingRound as closingRoundOf, moveCode, dropCode, weekSummaries, lineNames } from "./records-logic.js?v=20261128-3";
 import { recordSetupCard } from "./record-setup.js?v=20261213-2";
+import { growthPane } from "./growth-view.js?v=20261213-10";
+import { buildSeries, signalFor, lineAssessment, DAILY_RULE, lastDay as monthLast } from "./growth-logic.js?v=20261213-10";
 
 // 기록 탭: 매일 저장된 코드별 대실적·소실적·실회선을 날짜별로 보고 엑셀(CSV)로 내려받는다.
 // 표는 nrc_daily_metrics(RUN_051)에서 읽는다. 내 계정 자료만 보인다(RLS).
@@ -206,7 +208,7 @@ export async function recordsPage(root, me, tools = {}) {
     }
     const accounts = [...new Set(recent.map((row) => row.source_account_id))].sort();
     $("rcInfo").textContent = "매일 저장된 사람별 서브1·서브2의 대실적·소실적·회선수입니다. 이전 기록일과 비교한 증감이 함께 나옵니다.";
-    $("rcBody").innerHTML = `<div class="rc-controls" id="rcAccountBar"><label>계정<select id="rcAccountMain">${accounts.map((a) => `<option value="${safe(a)}">${safe(a)}</option>`).join("")}</select></label></div><div class="view-tabs"><button class="active" id="rcTabDay" type="button">날짜별 보기</button><button id="rcTabWeek" type="button">주차별 보기</button><button id="rcTabOne" type="button">하루 보기</button></div><div id="rcGridPane"><button type="button" id="rcGridToggle" aria-controls="rcGridFilters" aria-expanded="false"><strong>조회 설정</strong><span id="rcFilterSummary"></span></button><div class="rc-controls" id="rcGridFilters"><label>기간(월)<input id="rcMonth" type="month"></label><label>값<select id="rcMetric">${GRID_METRICS.map(([key, label]) => `<option value="${key}">${label}</option>`).join("")}</select></label><button class="secondary compact" id="rcGridCsv" type="button">엑셀(CSV) 내려받기</button></div><div class="rc-ptabs" id="rcPTabs"></div><div id="rcAddBox" class="rc-addbox" hidden><input id="rcAddPerson" list="rcPeopleList" placeholder="이름 입력 (목록에 없으면 NRC에서 검색)" autocomplete="off"><button class="secondary compact" id="rcNrcFind" type="button">NRC에서 찾기</button><datalist id="rcPeopleList"></datalist></div><p class="help" id="rcLookupStatus"></p><div id="rcLookup"></div><div class="rc-wrap" id="rcGridTable"></div><p class="help">"전체" 탭은 탭으로 열어 둔 사람들의 서브1·서브2를 한 표로 보여 주고, 이름 탭은 그 사람만 보여 줍니다. 이름 탭 끝의 ×는 탭 닫기, +는 사람 추가입니다. 10단계 밖의 하위는 "NRC에서 찾기"로 찾은 뒤 "표에 등록"하면 다음 수집부터 매일 기록됩니다. 노란 줄은 마감일(8일·15일·23일·말일)입니다. 기록이 없는 날은 "-"입니다. 오늘 칸은 오늘 수집한 최신 값을 회색 기울임으로 미리 보여 주고, 공식 기록이 만들어지면 그 값으로 바뀝니다. 날짜 칸은 그날 저녁 6시~자정에 마지막으로 수집한 값이고, 마감일 아래의 "최종마감" 줄은 마감 다음날 0~6시에 마지막으로 수집한 값입니다. 공식 기록은 다음 날 오전 6시 30분 이후에 만들어지며, 그 시간대에 수집이 없으면 "-"로 둡니다. 기록은 매일 한 번 쌓이므로 처음에는 비어 있고 날이 지날수록 채워집니다.</p></div><div id="rcWeekPane" hidden><div class="rc-controls"><label>기간(월)<input id="rcWeekMonth" type="month"></label><button class="secondary compact" id="rcWeekPrev" type="button">◀ 이전 달</button><button class="secondary compact" id="rcWeekNext" type="button">다음 달 ▶</button></div><div class="rc-weeks" id="rcWeeks"></div><p class="help">내 서브1·서브2의 주차별 값입니다. 1주차는 1~8일, 2주차는 9~15일, 3주차는 16~23일, 4주차는 24일~말일이며, 마감일이 지나면 완료로 표시됩니다. <b>마감 전</b>은 마감일 당일 저녁(18~24시)에 마지막으로 수집한 총실적(본인+대+소)이고, <b>마감 후</b>는 마감 다음 날 0~6시에 수집한 최종마감 기록입니다. 값 옆의 대실적·소실적은 두 값을 비교해 큰 쪽·작은 쪽에 붙입니다. 기록은 지우지 않고 계속 보관되어 이전 달로 돌아가 볼 수 있습니다. 기록이 없는 곳은 "-"입니다.</p></div><div id="rcDayPane" hidden><div class="rc-controls"><label>계정<select id="rcAccount">${accounts.map((a) => `<option value="${safe(a)}">${safe(a)}</option>`).join("")}</select></label><div class="rc-datebox"><button class="secondary compact" id="rcPrev" type="button">◀ 이전</button><input id="rcDate" type="date"><button class="secondary compact" id="rcNext" type="button">다음 ▶</button></div><label>검색<input id="rcSearch" placeholder="이름 또는 코드"></label><label class="check"><input id="rcMain" type="checkbox"> 본코드도 보기</label><button class="secondary compact" id="rcCsv" type="button">엑셀(CSV) 내려받기</button></div><p class="help"><span id="rcRound"></span> <span id="rcMeta"></span> · <span id="rcCount"></span></p><div class="rc-wrap" id="rcTable"></div><p class="help">증감은 바로 이전에 기록된 날짜와 비교한 값입니다. 실회선이 "미수집"이면 그날 읽지 못한 값이며 0과 다릅니다. 마감일은 8일·15일·23일·말일입니다. 본코드는 마감 계산에만 쓰여서 기본으로 숨겼습니다(“본코드도 보기”로 표시). 이름 아래 작은 숫자는 본코드 번호입니다.</p></div>`;
+    $("rcBody").innerHTML = `<div class="rc-controls" id="rcAccountBar"><label>계정<select id="rcAccountMain">${accounts.map((a) => `<option value="${safe(a)}">${safe(a)}</option>`).join("")}</select></label></div><div class="view-tabs"><button class="active" id="rcTabDay" type="button">날짜별 보기</button><button id="rcTabWeek" type="button">주차별 보기</button><button id="rcTabOne" type="button">하루 보기</button><button id="rcTabGrowth" type="button">성장 분석</button></div><div id="rcGridPane"><button type="button" id="rcGridToggle" aria-controls="rcGridFilters" aria-expanded="false"><strong>조회 설정</strong><span id="rcFilterSummary"></span></button><div class="rc-controls" id="rcGridFilters"><label>기간(월)<input id="rcMonth" type="month"></label><label>값<select id="rcMetric">${GRID_METRICS.map(([key, label]) => `<option value="${key}">${label}</option>`).join("")}</select></label><label class="check" title="매출 기록실과 같은 규칙: 당일 증가액을 직전 3개월 같은 날짜 평균과 비교"><input id="rcSignal" type="checkbox"> 매출 변화 색상</label><button class="secondary compact" id="rcGridCsv" type="button">엑셀(CSV) 내려받기</button></div><p class="help" id="rcSignalHelp" hidden></p><div class="rc-ptabs" id="rcPTabs"></div><div id="rcAddBox" class="rc-addbox" hidden><input id="rcAddPerson" list="rcPeopleList" placeholder="이름 입력 (목록에 없으면 NRC에서 검색)" autocomplete="off"><button class="secondary compact" id="rcNrcFind" type="button">NRC에서 찾기</button><datalist id="rcPeopleList"></datalist></div><p class="help" id="rcLookupStatus"></p><div id="rcLookup"></div><div class="rc-wrap" id="rcGridTable"></div><p class="help">"전체" 탭은 탭으로 열어 둔 사람들의 서브1·서브2를 한 표로 보여 주고, 이름 탭은 그 사람만 보여 줍니다. 이름 탭 끝의 ×는 탭 닫기, +는 사람 추가입니다. 10단계 밖의 하위는 "NRC에서 찾기"로 찾은 뒤 "표에 등록"하면 다음 수집부터 매일 기록됩니다. 노란 줄은 마감일(8일·15일·23일·말일)입니다. 기록이 없는 날은 "-"입니다. 오늘 칸은 오늘 수집한 최신 값을 회색 기울임으로 미리 보여 주고, 공식 기록이 만들어지면 그 값으로 바뀝니다. 날짜 칸은 그날 저녁 6시~자정에 마지막으로 수집한 값이고, 마감일 아래의 "최종마감" 줄은 마감 다음날 0~6시에 마지막으로 수집한 값입니다. 공식 기록은 다음 날 오전 6시 30분 이후에 만들어지며, 그 시간대에 수집이 없으면 "-"로 둡니다. 기록은 매일 한 번 쌓이므로 처음에는 비어 있고 날이 지날수록 채워집니다.</p></div><div id="rcWeekPane" hidden><div class="rc-controls"><label>기간(월)<input id="rcWeekMonth" type="month"></label><button class="secondary compact" id="rcWeekPrev" type="button">◀ 이전 달</button><button class="secondary compact" id="rcWeekNext" type="button">다음 달 ▶</button></div><div class="rc-weeks" id="rcWeeks"></div><p class="help">내 서브1·서브2의 주차별 값입니다. 1주차는 1~8일, 2주차는 9~15일, 3주차는 16~23일, 4주차는 24일~말일이며, 마감일이 지나면 완료로 표시됩니다. <b>마감 전</b>은 마감일 당일 저녁(18~24시)에 마지막으로 수집한 총실적(본인+대+소)이고, <b>마감 후</b>는 마감 다음 날 0~6시에 수집한 최종마감 기록입니다. 값 옆의 대실적·소실적은 두 값을 비교해 큰 쪽·작은 쪽에 붙입니다. 기록은 지우지 않고 계속 보관되어 이전 달로 돌아가 볼 수 있습니다. 기록이 없는 곳은 "-"입니다.</p></div><div id="rcGrowthPane" hidden></div><div id="rcDayPane" hidden><div class="rc-controls"><label>계정<select id="rcAccount">${accounts.map((a) => `<option value="${safe(a)}">${safe(a)}</option>`).join("")}</select></label><div class="rc-datebox"><button class="secondary compact" id="rcPrev" type="button">◀ 이전</button><input id="rcDate" type="date"><button class="secondary compact" id="rcNext" type="button">다음 ▶</button></div><label>검색<input id="rcSearch" placeholder="이름 또는 코드"></label><label class="check"><input id="rcMain" type="checkbox"> 본코드도 보기</label><button class="secondary compact" id="rcCsv" type="button">엑셀(CSV) 내려받기</button></div><p class="help"><span id="rcRound"></span> <span id="rcMeta"></span> · <span id="rcCount"></span></p><div class="rc-wrap" id="rcTable"></div><p class="help">증감은 바로 이전에 기록된 날짜와 비교한 값입니다. 실회선이 "미수집"이면 그날 읽지 못한 값이며 0과 다릅니다. 마감일은 8일·15일·23일·말일입니다. 본코드는 마감 계산에만 쓰여서 기본으로 숨겼습니다(“본코드도 보기”로 표시). 이름 아래 작은 숫자는 본코드 번호입니다.</p></div>`;
 
     const first = async (account) => {
       const rows = await latest(account);
@@ -247,7 +249,9 @@ export async function recordsPage(root, me, tools = {}) {
     };
     // ---- 날짜별 보기 ----
     const ALL = "*all";
-    const grid = { codes: [], active: ALL, month: "", metric: "total" };
+    const grid = { codes: [], active: ALL, month: "", metric: "total", signal: true };
+    try { grid.signal = localStorage.getItem("nrc.records.signal") !== "0"; } catch {}
+    let signalCache = null; // 매출 변화 색상용 직전 3개월 기록 { key, result }
     const filterToggle = $("rcGridToggle");
     filterToggle.onclick = () => {
       filterToggle.setAttribute("aria-expanded", String(filterToggle.getAttribute("aria-expanded") !== "true"));
@@ -432,6 +436,34 @@ export async function recordsPage(root, me, tools = {}) {
         }
         const cellCodes = people.flatMap((p) => [p.s1, p.s2]);
         const unit = grid.metric === "real_lines" ? "회선" : "";
+        // 매출 변화 색상(매출 기록실 규칙): 총실적 값일 때만. 당일 증가액을 직전 3개월 같은 날짜 평균과 비교한다.
+        $("rcSignal").checked = grid.signal;
+        $("rcSignal").disabled = grid.metric !== "total";
+        $("rcSignalHelp").hidden = !(grid.signal && grid.metric === "total") && grid.metric !== "real_lines";
+        $("rcSignalHelp").innerHTML = grid.metric === "real_lines"
+          ? "회선수가 그날 직급의 유지 기준보다 적으면 <span class=\"rc-short\" style=\"padding:0 4px\">연한 빨간색</span>입니다(DT 1 · GD 2 · RD 4 · ED 5 · DD 7 · SDD 8 · CDD 9회선, 미수집은 판단하지 않음)."
+          : `매출 변화: 당일 증가액(1·9·16·24일은 누적값)을 직전 3개월 같은 날짜 평균과 비교해 ${DAILY_RULE}이면 <span class="rc-sig-up" style="padding:0 4px">증가 핑크</span> / <span class="rc-sig-down" style="padding:0 4px">감소 파랑</span>. 최소 2개월 자료가 있어야 하고, 칸에 마우스를 올리면 근거가 보입니다. 오늘 미리보기 값은 비교하지 않습니다.`;
+        let signalAt = () => null;
+        if (grid.signal && grid.metric === "total") {
+          const first = dates[0].slice(0, 7);
+          const [y, m] = first.split("-").map(Number);
+          const prevMonths = [3, 2, 1].map((k) => { const d = new Date(y, m - 1 - k, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; });
+          const histDates = prevMonths.flatMap((pm) => Array.from({ length: monthLast(pm) }, (_, i) => `${pm}-${String(i + 1).padStart(2, "0")}`));
+          const histKey = JSON.stringify([account, first, codes]);
+          if (signalCache?.key !== histKey) signalCache = { key: histKey, result: loadMonth(account, codes, histDates) };
+          const history = await signalCache.result.catch(() => null);
+          if (draw !== drawNumber || !target.isConnected || account !== state.account) return;
+          if (history) {
+            const series = buildSeries([...history.daily, ...rows], null, { provisional });
+            signalAt = (date, code) => (code ? signalFor(series, date, code) : null);
+          }
+        }
+        // 회선 유지 판정: 회선수 값일 때 그 칸 기록의 직급 기준과 비교한다.
+        const rankAt = new Map();
+        if (grid.metric === "real_lines") {
+          for (const r of rows) rankAt.set(`d|${r.metric_date}|${r.user_id}`, r.rank_name);
+          for (const r of finalRows || []) rankAt.set(`f|${r.metric_date}|${r.user_id}`, r.rank_name);
+        }
         const data = buildGrid(rows, people, dates, grid.metric, finalRows);
         if (provisional.size) {
           // 이전 방식의 최종마감 줄(다음 날 기록)에는 오늘 미리 보기 값을 섞지 않고 공식 기록만 쓴다.
@@ -443,13 +475,32 @@ export async function recordsPage(root, me, tools = {}) {
         grid.last = { data, people, metricLabel, everyone };
         // 마감일은 두 줄: 그날 줄 + 바로 아래 "최종마감N차"(마감일 다음날 0시 기록).
         const previewTip = "수집한 최신 값(진행 중)입니다. 공식 기록(다음 날 오전 6시 30분 이후)이 만들어지면 그 값으로 바뀝니다.";
-        const cell = (value, preview) =>
-          value == null ? '<td class="num rc-na">-</td>' : preview ? `<td class="num rc-prov" title="${previewTip}">${number(value)}${unit}</td>` : `<td class="num">${number(value)}${unit}</td>`;
+        const won = (v) => Math.round(v).toLocaleString("ko-KR");
+        const signalTip = (sig) => sig.average == null ? sig.reason
+          : `당일 증가 ${won(sig.current)} · 과거 평균 ${won(sig.average)} · 차액 ${sig.difference >= 0 ? "+" : ""}${won(sig.difference)}${sig.percent != null ? ` · ${sig.percent >= 0 ? "+" : ""}${sig.percent.toFixed(1)}%` : ""} · 비교 ${sig.count}개월(${sig.history.map((h) => `${h.month} ${won(h.value)}`).join(", ")}) · ${sig.reason}`;
+        const cell = (value, preview, extra = "", title = "") =>
+          value == null ? '<td class="num rc-na">-</td>' : preview ? `<td class="num rc-prov" title="${previewTip}">${number(value)}${unit}</td>` : `<td class="num${extra}"${title ? ` title="${safe(title)}"` : ""}>${number(value)}${unit}</td>`;
         const cells = (row) => {
           // 새 규칙의 최종마감 줄은 마감일 기준 최종마감 기록을, 이전 규칙의 줄은 다음 날 일반 기록을 쓴다.
           const set = row.final && row.strict ? finalProvisional : provisional;
           const cellDate = row.final && !row.strict ? nextDate(row.date) : row.date;
-          return row.cells.map((value, index) => cell(value, set.has(`${cellDate}|${cellCodes[index]}`))).join("");
+          return row.cells.map((value, index) => {
+            const code = cellCodes[index];
+            let extra = "";
+            let title = "";
+            if (!row.final && value != null) {
+              const sig = signalAt(row.date, code);
+              if (sig?.direction) extra = sig.direction === "up" ? " rc-sig-up" : " rc-sig-down";
+              if (sig) title = signalTip(sig);
+            }
+            if (grid.metric === "real_lines" && value != null) {
+              const rank = rankAt.get(`${row.final && row.strict ? "f" : "d"}|${cellDate}|${code}`);
+              const judged = lineAssessment(value, rank);
+              if (judged.required != null) title = `${judged.rank} 기준 ${judged.required}회선${judged.short ? " · 부족" : " · 충족"}`;
+              if (judged.short) extra += " rc-short";
+            }
+            return cell(value, set.has(`${cellDate}|${code}`), extra, title);
+          }).join("");
         };
         const dayRows = (row) =>
           row.final
@@ -560,15 +611,26 @@ export async function recordsPage(root, me, tools = {}) {
       }
     };
     const showPane = (name) => {
-      [["Day", "rcGridPane", "day"], ["Week", "rcWeekPane", "week"], ["One", "rcDayPane", "one"]].forEach(([tab, pane, key]) => {
+      [["Day", "rcGridPane", "day"], ["Week", "rcWeekPane", "week"], ["One", "rcDayPane", "one"], ["Growth", "rcGrowthPane", "growth"]].forEach(([tab, pane, key]) => {
         $(`rcTab${tab}`).classList.toggle("active", key === name);
         $(pane).hidden = key !== name;
       });
       if (name === "week") drawWeeks();
+      if (name === "growth") {
+        // 성장 분석(growth-view.js): 매출 기록실의 월별·년별·그래프를 우리 기록으로 본다.
+        growth ||= growthPane($("rcGrowthPane"), {
+          people: () => peopleOf().map((p) => ({ code: p.code, name: p.name, s1: p.s1?.user_id || "", s2: p.s2?.user_id || "" })),
+          load: (codes, dates) => loadMonth(state.account, codes, dates),
+          today: kstDate(new Date()),
+        });
+        growth.draw();
+      }
     };
+    let growth = null;
     $("rcTabDay").onclick = () => showPane("day");
     $("rcTabWeek").onclick = () => showPane("week");
     $("rcTabOne").onclick = () => showPane("one");
+    $("rcTabGrowth").onclick = () => showPane("growth");
     $("rcWeekMonth").onchange = () => {
       week.month = $("rcWeekMonth").value || week.month;
       drawWeeks();
@@ -580,6 +642,11 @@ export async function recordsPage(root, me, tools = {}) {
     $("rcWeekNext").onclick = () => {
       week.month = shiftMonth(week.month || kstDate(new Date()).slice(0, 7), 1);
       drawWeeks();
+    };
+    $("rcSignal").onchange = () => {
+      grid.signal = $("rcSignal").checked;
+      try { localStorage.setItem("nrc.records.signal", grid.signal ? "1" : "0"); } catch {}
+      drawGrid();
     };
     $("rcMetric").onchange = () => {
       grid.metric = $("rcMetric").value;

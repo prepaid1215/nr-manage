@@ -7,7 +7,7 @@
 3. [인계 문서 — 2026-11-09 (추가분)](v2/docs/CLAUDE_CODE_HANDOFF_2026-11-09.md)
 4. [기준 인계 문서 — 2026-11-08](v2/docs/CLAUDE_CODE_HANDOFF_2026-11-08.md)
 5. [기존 작업 기록](v2/docs/HANDOFF.md)
-6. 기능에 따라 `v2/docs/account-recovery.md`, `v2/docs/line-metrics.md`, `v2/docs/closing-calculator.md`, `v2/docs/record-windows.md`, `v2/docs/tracked-members.md`, `v2/docs/subtree-view.md`
+6. 기능에 따라 `v2/docs/account-recovery.md`, `v2/docs/line-metrics.md`, `v2/docs/closing-calculator.md`, `v2/docs/record-windows.md`, `v2/docs/tracked-members.md`, `v2/docs/subtree-view.md`, `v2/docs/growth-analysis.md`
 
 ## 현재 구조
 
@@ -30,6 +30,7 @@
 - 기록 탭 "NRC에서 찾기"(`app.js`의 `lookupMemberOnPc`, `lookup-queue.js`)는 먼저 서버 대기열(`/lookup/request`, `cloud-worker/lookup_jobs.py`, RUN_060)에 작업을 만들어 승인된 최신 수집기 PC(`collectorVersion` 20261130 이상)가 대신 찾게 하고, 그런 PC가 없으면(`NO_LOOKUP_PC`) 이 PC의 NRC Sync 직접 호출(`lookupMemberLocal`)로 되돌아간다. 이 되돌아가기를 없애면 새 수집기가 배포되기 전에 찾기가 멈춘다. `cloud-worker/Dockerfile`은 파일을 하나씩 `COPY`하므로 서버 모듈을 추가하면 줄도 추가한다.
 - 내 계보도 "10단계 밖 하위 보기"(`subtree-view.js`, `v2/docs/subtree-view.md`): 산하 회원 한 명을 기준으로 NRC 계보 10단계를 서버 대기열 `kind='subtree'` 작업으로 가져온다. 수집기 20261213 이상만 처리하고 PC 직접 호출로 되돌아가지 않는다. 결과는 브라우저에만 최근 5개 저장한다.
 - 계보도 Shift+마우스 휠 확대·축소(`tree-zoom.js`, `app.js`가 한 번 설치): 맥은 Shift+휠을 가로 스크롤로 바꾸며 `shiftKey`가 빠질 수 있어 Shift 누름을 keydown/keyup으로 따로 기억한다. 트랙패드 핀치(Ctrl+휠)도 계보도 위에서는 확대·축소다. 확대·축소는 커서 아래 박스(`data-member`, 다시 그려지면 같은 번호로 다시 찾음)가 제자리에 오도록 계보도 칸을, 모자라면 페이지를 스크롤한다. `.pannable-tree`·`.box-tree`·`.family-tree` 위에서 Shift+휠이면 같은 카드(`.card`·`dialog`) 안의 − / ＋ 버튼(`data-cl/ct/mc/st-zoom`, `#boxZoom*`·`#treeZoom*`·`#adminZoom*`)을 대신 눌러 각 화면의 확대 상태와 맞춘다. 버튼이 없는 계보도(실적 탭 작은 계보도)는 직접 zoom. 새 계보도 화면에 확대 버튼을 만들면 이 선택자에 추가한다.
+- 기록 탭 성장 분석·매출 변화 색상·회선 유지 판정(`growth-logic.js`·`growth-view.js`, `v2/docs/growth-analysis.md`): 파트너 매출 기록실의 규칙을 그대로 옮겼다. 월합계는 네 번 최종마감이 모두 있어야 나오고, 부분 합계를 완성된 합계로 보이지 않는다. 미리보기·미수집 값은 비교·판정하지 않는다.
 - 오류확인 > 계보도 보기(`admin.js`): 계보도 위 주차 막대(◀ N주차 ▶, 마감 전/후)로 이전 주차를 본다. 최신 계보 구조에 그 주차 기록의 값을 입히며, 관리자 전용 RPC `admin_user_metrics`(RUN_059)로 다른 가입자의 `nrc_daily_metrics`를 읽는다. 기록이 없는 주차는 "기록이 없습니다"로 나온다.
 - 기록 탭 날짜별 표: 사람 탭을 끌거나 선택한 탭의 ◀▶로 순서를 바꾸고(`records-logic.js`의 `moveCode`·`dropCode`) 순서는 계정별로 이 브라우저에 저장한다(`nrc.records.tabs.<계정>`). PC(1000px 이상)에서는 표 안쪽 스크롤 없이 페이지 스크롤 하나만 쓴다(`.rc-wrap`이 `overflow:visible`). 머리글·날짜 열이 화면에 붙어 따라오게 하는 `position:sticky`가 중간 스크롤 칸이 생기면 깨지니, 표를 감싸는 요소에 `overflow`를 주지 않는다. 날짜 열은 내용 폭만 쓴다. 새 규칙(11/23 이후) 최종마감 줄의 설명은 "N차(마감)"이다.
 - 마감 > 월 마감매출: 빈 칸을 기록 탭의 내 서브1·서브2(프로필 회원번호 +1, +2)의 총실적으로 자동으로 채운다(`finance.js`의 `autoFillFromRecords`). 자동매출은 마감일 당일 저녁 기록(마감 전), 마감매출은 최종마감 기록(마감 후)이고, 이미 저장한 값은 덮어쓰지 않으며 "전체 저장"을 눌러야 저장된다. 저장 위치는 첫째 칸(`*_a`)=서브1, 둘째 칸(`*_b`)=서브2이고, 칸 이름의 대실적·소실적은 두 값을 비교해 붙인다(서브코드 표시 방식은 `closingLabelStyle`로 이 브라우저에 저장).

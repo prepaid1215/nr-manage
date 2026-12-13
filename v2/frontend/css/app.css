@@ -703,3 +703,7 @@ button:active{transform:translateY(1px)}button:disabled{cursor:not-allowed;opaci
   .comm-code summary { gap:6px; }
   .comm-fields { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
+/* 매출 변화 색상·회선 유지 판정(매출 기록실 규칙, growth-logic.js): 증가 연한 핑크 / 감소 연한 파랑 / 회선 부족 연한 빨강 */
+.rc-table td.rc-sig-up,.rc-sig-up{background:#ffe1ee}.rc-table td.rc-sig-down,.rc-sig-down{background:#dcebff}
+.rc-table td.rc-short,.rc-short{background:#ffd9d6;color:#b42318}
+.rc-closing td.rc-sig-up,.rc-final td.rc-sig-up{background:#ffd3e6}.rc-closing td.rc-sig-down,.rc-final td.rc-sig-down{background:#cfe2ff}
