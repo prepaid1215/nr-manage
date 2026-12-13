@@ -564,6 +564,7 @@ button:active{transform:translateY(1px)}button:disabled{cursor:not-allowed;opaci
 .rc-lookup-head{display:flex;flex-wrap:wrap;gap:10px;align-items:baseline;margin-bottom:6px}.rc-lookup-head a{margin-left:auto;color:var(--danger);text-decoration:none;font-size:18px}
 .rc-addbox[hidden]{display:none}
 .rc-bulk{flex:1 1 100%;border:1px solid #e5e7eb;border-radius:10px;padding:8px 10px;background:#fafafa}.rc-bulk-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px}.rc-bulk-head input[type=text],.rc-bulk-head #rcBulkFilter{flex:1 1 160px;max-width:240px}.rc-bulk-head label.check{margin:0;white-space:nowrap}.rc-bulk-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:2px 10px;max-height:260px;overflow:auto}.rc-bulk-row{display:flex;align-items:center;gap:6px;margin:0;padding:3px 2px;font-weight:400;cursor:pointer}.rc-bulk-row input{width:auto;margin:0}.rc-bulk-row small{color:#6b7280}.rc-bulk-list .help{grid-column:1/-1;margin:4px 0}
+#rcMulti{margin-top:6px}#rcMultiNames{width:100%;margin:0;box-sizing:border-box;font:inherit}#rcMultiHint{flex:1 1 300px}
 .rc-lookup-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}.rc-lookup-actions button{width:auto;margin:0}
 .rc-prov{color:#7f84a8;font-style:italic;background:#f5f6ff}.rc-closing .rc-prov,.rc-final .rc-prov{background:transparent}
 .schedule-warn{color:#9a5a00}

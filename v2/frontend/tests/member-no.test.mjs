@@ -21,3 +21,7 @@ assert.deepEqual(matchPeople(ppl, "*893496").map((p) => p.code), ["2893496"], "�
 assert.deepEqual(matchPeople(ppl, "고길형 (*926186)").map((p) => p.code), ["2926186"], "목록 값(가린 번호)으로 찾기");
 assert.deepEqual(matchPeople(ppl, "2926186").map((p) => p.code), ["2926186"]);
 console.log("Member number tests passed.");
+import { splitNames } from "../js/records-logic.js";
+assert.deepEqual(splitNames("홍길동, 김철수\n이영희;홍길동\n\n 박민수 "), ["홍길동", "김철수", "이영희", "박민수"]);
+assert.deepEqual(splitNames(""), []);
+console.log("Split names tests passed.");

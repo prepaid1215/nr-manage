@@ -245,6 +245,15 @@ export function toGridCsv(grid, people, metricLabel) {
 }
 
 // 이름·코드를 입력해 사람을 찾는다. 정확히 같은 이름/코드/"이름 (코드)"가 있으면 그것만, 없으면 일부 일치로 찾는다.
+// 여러 이름 입력(줄바꿈·쉼표·세미콜론·탭)을 나눈다. 빈 칸·중복은 빼고 입력 순서를 지킨다. 한 이름은 30자까지(서버 제한).
+export function splitNames(text) {
+  const seen = new Set();
+  return String(text || "")
+    .split(/[\n,;\t、，]+/)
+    .map((name) => name.trim())
+    .filter((name) => name && name.length <= 30 && !seen.has(name) && seen.add(name));
+}
+
 // 이름·"이름 (*번호)"·회원번호(*893496 / 893496 / 2893496)로 찾는다. 화면의 번호는 앞자리를 *로 가린 모양이다(member-no.js).
 export function matchPeople(people, text) {
   const query = String(text || "").trim().toLowerCase();
