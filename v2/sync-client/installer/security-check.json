@@ -1,14 +1,15 @@
 {
-  "sha256": "eed0ac64afe8cb5c44125eaf54c682a42ad3ab6bbf0fbfb6854025d9bbb87f94",
-  "bytes": 61091285,
-  "release": 2026121301,
-  "collectorVersion": "20261213-subtree-1",
-  "scanner": "Microsoft Defender Antivirus",
-  "scanType": "CustomScan",
-  "scanCompletedAt": "2026-12-13T16:58:15+09:00",
-  "candidateDetections": 0,
-  "engineVersion": "1.1.26110.6",
-  "signatureVersion": "1.465.72.0",
-  "signatureLastUpdated": "2026-12-13T08:21:40+09:00",
-  "pythonTestsPassed": 129
+    "sha256":  "d87a9f1cb1cc676bfba95a948152792de3ce7d02507864773bdf42fcab4f2061",
+    "bytes":  61091726,
+    "release":  2026121302,
+    "collectorVersion":  "20261213-session-1",
+    "scanner":  "Microsoft Defender Antivirus",
+    "scanType":  "CustomScan",
+    "scanCompletedAt":  "2026-12-13T20:04:19+09:00",
+    "candidateDetections":  0,
+    "engineVersion":  "1.1.26110.6",
+    "signatureVersion":  "1.465.72.0",
+    "signatureLastUpdated":  "2026-12-13T08:21:40+09:00",
+    "pythonTestsPassed":  136
 }
+
