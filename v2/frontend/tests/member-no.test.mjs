@@ -39,3 +39,16 @@ assert.deepEqual(g.map((x) => [x.code, x.depth, x.codes.map((c) => c.role).join(
 ].sort((a, b) => a[1] - b[1] || (a[0] === "3000010" ? -1 : 1)));
 assert.equal(g.find((x) => x.code === "3000010").rankName, "RD");
 console.log("Subtree group tests passed.");
+import { splitNames, resolveNames } from "../js/records-logic.js";
+assert.deepEqual(splitNames("김일일, 주이이\n감삼삼;김일일,, 박사사 "), ["김일일", "주이이", "감삼삼", "박사사"]);
+{
+  const people = [{ code: "2000000", name: "김일일" }, { code: "2000010", name: "주이이" }, { code: "2000020", name: "동명" }, { code: "2000030", name: "동명" }];
+  const views = [{ sourceAccountId: "acc", rstLst: rst }];
+  const r = resolveNames(["김일일", "*000010", "동명", "가나다", "단독이", "박사사", "고길형"], people, views, new Set(["2926186"]));
+  assert.deepEqual(r.inList.map((x) => x.code), ["2000000", "2000010"]);
+  assert.deepEqual(r.ambiguous.map((x) => x.name), ["동명"]);
+  assert.deepEqual(r.fromViews.map((x) => x.group.code), ["3000010", "3100000"]);
+  assert.equal(r.fromViews[0].group.sourceAccountId, "acc");
+  assert.deepEqual(r.nrc, ["박사사", "고길형"], "이미 기록 중인 하위 사람은 NRC로");
+}
+console.log("Resolve names tests passed.");

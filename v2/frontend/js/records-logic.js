@@ -278,6 +278,48 @@ export function subtreeGroups(rstLst) {
   return groups.sort((a, b) => a.depth - b.depth || a.index - b.index);
 }
 
+// 여러 이름 입력(쉼표·줄바꿈·세미콜론·탭)을 나눈다. 빈 칸·중복은 빼고 입력 순서를 지킨다. 한 이름은 30자까지(서버 제한).
+export function splitNames(text) {
+  const seen = new Set();
+  return String(text || "")
+    .split(/[\n,;\t、，]+/)
+    .map((name) => name.trim())
+    .filter((name) => name && name.length <= 30 && !seen.has(name) && seen.add(name));
+}
+
+// 사람 추가 칸에 넣은 이름들을 어디서 찾을지 나눈다(NRC에 묻기 전에 가진 자료로 최대한 해결).
+//  inList: 기록 목록에 이름(또는 번호)이 딱 한 명 → 바로 탭에 추가
+//  fromViews: 기록엔 없지만 이미 가져온 하위 계보(views)에 딱 한 명 → NRC 없이 바로 등록
+//  ambiguous: 같은 이름이 여러 명 → 사용자가 골라야 함
+//  nrc: 어디에도 없음 → NRC에서 찾기
+// taken: 이미 기록·등록 중인 코드 집합(하위 계보에서 이 코드들이 든 사람은 뺀다).
+export function resolveNames(names, people, views = [], taken = new Set()) {
+  const out = { inList: [], fromViews: [], ambiguous: [], nrc: [] };
+  const low = (v) => String(v || "").trim().toLowerCase();
+  for (const name of names) {
+    const q = low(name);
+    const hits = people.filter((p) => low(p.name) === q || sameNo(p.code, q));
+    if (hits.length === 1) {
+      out.inList.push({ name, code: hits[0].code });
+      continue;
+    }
+    if (hits.length > 1) {
+      out.ambiguous.push({ name, count: hits.length });
+      continue;
+    }
+    const found = new Map();
+    for (const view of views) {
+      for (const g of subtreeGroups(view.rstLst)) {
+        if ((low(g.name) === q || sameNo(g.code, q)) && !g.codes.some((c) => taken.has(c.userId)) && !found.has(g.code)) found.set(g.code, { ...g, sourceAccountId: view.sourceAccountId || "" });
+      }
+    }
+    if (found.size === 1) out.fromViews.push({ name, group: [...found.values()][0] });
+    else if (found.size > 1) out.ambiguous.push({ name, count: found.size });
+    else out.nrc.push(name);
+  }
+  return out;
+}
+
 // 이름·"이름 (*번호)"·회원번호(*893496 / 893496 / 2893496)로 찾는다. 화면의 번호는 앞자리를 *로 가린 모양이다(member-no.js).
 export function matchPeople(people, text) {
   const query = String(text || "").trim().toLowerCase();
