@@ -14,7 +14,7 @@
 - 운영 코드는 `v2/`에 있다. 웹 화면은 프레임워크 없는 HTML/CSS/JavaScript ES modules다.
 - `v2/frontend`: GitHub Pages 웹 앱.
 - `v2/cloud-worker`: Render의 인증·작업 배정·결과 저장 API.
-- `v2/sync-client`: 승인된 Windows PC에서 실제 NRC 수집을 실행하는 Python/Playwright 프로그램.
+- `v2/sync-client`: 승인된 Windows PC(EXE)·맥(소스 설치, `v2/sync-client/mac/README.md`)에서 실제 NRC 수집을 실행하는 Python/Playwright 프로그램. 맥은 main의 `APP_RELEASE`를 보고 스스로 업데이트하므로, 수집기 소스를 main에 올리기 전에 테스트를 통과시킨다.
 - `v2/supabase`: 운영 DB 변경 SQL, 마이그레이션, DB 검증 SQL.
 - 실제 브라우저 수집은 승인된 Windows PC에서 한다. Render의 `RUN_BROWSER_WORKER`는 운영상 `false`다.
 

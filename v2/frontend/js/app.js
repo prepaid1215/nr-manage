@@ -1148,6 +1148,33 @@ async function organizationDashboard(targetOwner) {
 const LOCAL_SYNC = "http://127.0.0.1:5050";
 const SYNC_DOWNLOAD =
   "https://raw.githubusercontent.com/prepaid1215/nr-manage/b988045342248b65d224a023bb44ad41566d942e/v2/sync-client/installer/NRCSync.exe";
+// 맥은 EXE 대신 터미널 한 줄로 설치한다(v2/sync-client/mac/install.sh). iPad도 Mac으로 보이므로 터치 기기는 뺀다.
+const MAC_SYNC_INSTALL = "curl -fsSL https://raw.githubusercontent.com/prepaid1215/nr-manage/main/v2/sync-client/mac/install.sh | bash";
+const MAC_SYNC_UNINSTALL = "curl -fsSL https://raw.githubusercontent.com/prepaid1215/nr-manage/main/v2/sync-client/mac/uninstall.sh | bash";
+const isMacComputer = () => /Macintosh|Mac OS X/i.test(navigator.userAgent) && !(navigator.maxTouchPoints > 1);
+function setupMacSyncGuide() {
+  const guide = $("macSyncGuide");
+  if (!guide || !isMacComputer()) return;
+  guide.hidden = false;
+  // .secondary 등 display를 정하는 클래스가 hidden 속성을 덮을 수 있어 style로 숨긴다.
+  for (const id of ["syncDownloadWin", "winSyncHelp"]) {
+    const el = $(id);
+    if (el) el.style.display = "none";
+  }
+  $("macSyncCopy").onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(MAC_SYNC_INSTALL);
+      $("macSyncCopy").textContent = "복사했습니다";
+    } catch {
+      const range = document.createRange();
+      range.selectNodeContents($("macSyncCommand"));
+      const selection = getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      $("macSyncCopy").textContent = "선택했습니다 — ⌘C로 복사";
+    }
+  };
+}
 const CLOUD_SYNC = window.nrcTestConfig?.cloudUrl ?? "https://nrc-sync-cloud-sg.onrender.com";
 function setupAdminToggle() {
   const heading = $("accountHeading");
@@ -1193,7 +1220,8 @@ function setupAdminToggle() {
 }
 async function settings(initialView = "profile") {
   $("content").innerHTML =
-    `<div class="view-tabs settings-tabs"><button class="active" data-settings-view="profile" type="button">내 정보</button><button data-settings-view="connection" type="button">수집 PC</button><button data-settings-view="collection" type="button">수집</button><button data-settings-view="account" type="button">계정</button></div><section id="profileSettings" class="card"><div class="section-head"><div><h2>내 정보</h2><p class="help">이름을 바꾸면 화면 상단 인사말에도 바로 반영됩니다.</p></div></div><form id="profileForm"><div class="profile-form-grid"><label>이름<input id="profileName" required maxlength="40"></label><label>전화번호<input id="profilePhone" type="tel" inputmode="tel" placeholder="010-0000-0000"></label><label>이메일<input id="profileEmail" type="email" placeholder="name@example.com"></label><label>회원번호<input id="profileMemberNo" inputmode="numeric"></label><label>상호명<input id="profileBusiness" placeholder="예: 주하루"></label><label class="full">주소<input id="profileAddress"></label></div><button class="primary" id="saveProfile" type="submit">내 정보 저장</button><div id="profileStatus" class="connection-status" hidden></div><div id="profileError" class="error"></div></form></section><section id="connectionSettings" class="card" hidden><div class="section-head"><div><h2>수집 PC</h2><p class="help">여러 PC를 등록하면 켜져 있는 PC가 자동으로 수집 작업을 처리합니다. 연결 코드는 필요 없습니다.</p></div><div class="connection-actions"><button class="primary compact" id="autoRegisterPc" type="button" hidden>이 PC 자동 등록</button><a class="secondary compact" href="${SYNC_DOWNLOAD}" target="_blank" rel="noopener">NRC Sync 받기</a><a class="primary compact" href="${LOCAL_SYNC}/setup" target="_blank" rel="noopener">수동 등록</a></div></div><p class="help">이 컴퓨터에 NRC Sync 프로그램이 없으면 먼저 "NRC Sync 받기"로 내려받아 한 번 실행해 두세요. 그다음 "수동 등록"을 눌러 열리는 화면에서 이 PC를 등록하세요(미리 '공유 PC 수집 승인'을 해둔 계정이어야 합니다).</p><p class="help">본인 PC 또는 관리자 권한으로 등록 해제·다시 등록할 수 있습니다. 해제된 PC는 수집이 차단되며, 기존 자료는 유지됩니다. 매출받기는 이 PC에 먼저 배정하고 15초 안에 응답이 없으면 다른 승인 PC로 넘깁니다. 자동 업데이트가 없던 기존 PC는 이번 버전을 한 번 받아 설치해 주세요. 이후에는 30분마다 새 버전을 확인하고, 수집 작업이 끝난 뒤 자동으로 업데이트합니다.</p><div id="autoRegisterStatus" class="connection-status" hidden></div><div id="nrcStatus" class="connection-status">등록된 PC 확인 중...</div><div id="deviceList" class="schedule-list"></div><div id="nrcError" class="error"></div></section><section id="accountSettings" class="card" hidden><h2 id="accountHeading">앱 계정</h2><p class="help" id="profileUsername"></p><button class="secondary" id="logout">로그아웃</button><div id="adminToggleWrap" hidden><button class="secondary" id="adminToggle" type="button"></button><div id="adminToggleStatus" class="connection-status" hidden></div></div></section>`;
+    `<div class="view-tabs settings-tabs"><button class="active" data-settings-view="profile" type="button">내 정보</button><button data-settings-view="connection" type="button">수집 PC</button><button data-settings-view="collection" type="button">수집</button><button data-settings-view="account" type="button">계정</button></div><section id="profileSettings" class="card"><div class="section-head"><div><h2>내 정보</h2><p class="help">이름을 바꾸면 화면 상단 인사말에도 바로 반영됩니다.</p></div></div><form id="profileForm"><div class="profile-form-grid"><label>이름<input id="profileName" required maxlength="40"></label><label>전화번호<input id="profilePhone" type="tel" inputmode="tel" placeholder="010-0000-0000"></label><label>이메일<input id="profileEmail" type="email" placeholder="name@example.com"></label><label>회원번호<input id="profileMemberNo" inputmode="numeric"></label><label>상호명<input id="profileBusiness" placeholder="예: 주하루"></label><label class="full">주소<input id="profileAddress"></label></div><button class="primary" id="saveProfile" type="submit">내 정보 저장</button><div id="profileStatus" class="connection-status" hidden></div><div id="profileError" class="error"></div></form></section><section id="connectionSettings" class="card" hidden><div class="section-head"><div><h2>수집 PC</h2><p class="help">여러 PC를 등록하면 켜져 있는 PC가 자동으로 수집 작업을 처리합니다. 연결 코드는 필요 없습니다.</p></div><div class="connection-actions"><button class="primary compact" id="autoRegisterPc" type="button" hidden>이 PC 자동 등록</button><a class="secondary compact" id="syncDownloadWin" href="${SYNC_DOWNLOAD}" target="_blank" rel="noopener">NRC Sync 받기</a><a class="primary compact" href="${LOCAL_SYNC}/setup" target="_blank" rel="noopener">수동 등록</a></div></div><div id="macSyncGuide" class="connection-status" hidden><b>맥(Mac)에 NRC Sync 설치</b><p class="help" style="margin:6px 0">① 런치패드에서 "터미널"을 열고 ② 아래 한 줄을 붙여 넣은 뒤 Enter를 누르세요. 처음에는 3~5분 걸리고, 끝나면 이 앱이 Chrome으로 열립니다. 그다음 위의 "이 PC 자동 등록"을 누르세요. 로그인하면 자동으로 켜지고 30분마다 스스로 업데이트합니다.</p><code id="macSyncCommand" style="display:block;white-space:pre-wrap;word-break:break-all;user-select:all;padding:8px;border-radius:8px;background:#fff;font-size:12px">${MAC_SYNC_INSTALL}</code><button class="secondary compact" id="macSyncCopy" type="button" style="width:auto">명령 복사</button><p class="help" style="margin:6px 0 0">처음 수집할 때 "키체인 접근" 창이 뜨면 맥 로그인 암호를 넣고 <b>항상 허용</b>을 눌러 주세요. Safari보다 Chrome을 권장합니다. 지우려면 같은 방법으로 <code>${MAC_SYNC_UNINSTALL}</code> 를 실행하세요.</p></div><p class="help" id="winSyncHelp">이 컴퓨터에 NRC Sync 프로그램이 없으면 먼저 "NRC Sync 받기"로 내려받아 한 번 실행해 두세요. 그다음 "수동 등록"을 눌러 열리는 화면에서 이 PC를 등록하세요(미리 '공유 PC 수집 승인'을 해둔 계정이어야 합니다).</p><p class="help">본인 PC 또는 관리자 권한으로 등록 해제·다시 등록할 수 있습니다. 해제된 PC는 수집이 차단되며, 기존 자료는 유지됩니다. 매출받기는 이 PC에 먼저 배정하고 15초 안에 응답이 없으면 다른 승인 PC로 넘깁니다. 자동 업데이트가 없던 기존 PC는 이번 버전을 한 번 받아 설치해 주세요. 이후에는 30분마다 새 버전을 확인하고, 수집 작업이 끝난 뒤 자동으로 업데이트합니다.</p><div id="autoRegisterStatus" class="connection-status" hidden></div><div id="nrcStatus" class="connection-status">등록된 PC 확인 중...</div><div id="deviceList" class="schedule-list"></div><div id="nrcError" class="error"></div></section><section id="accountSettings" class="card" hidden><h2 id="accountHeading">앱 계정</h2><p class="help" id="profileUsername"></p><button class="secondary" id="logout">로그아웃</button><div id="adminToggleWrap" hidden><button class="secondary" id="adminToggle" type="button"></button><div id="adminToggleStatus" class="connection-status" hidden></div></div></section>`;
+  setupMacSyncGuide();
   const profile = await currentProfile();
   if (profile) {
     $("profileName").value = profile.name || "";

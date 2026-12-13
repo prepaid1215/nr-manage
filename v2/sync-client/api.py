@@ -30,10 +30,11 @@ if __name__ == "__main__" and "--apply-update" in sys.argv:
     sys.exit(helper_main(sys.argv[position + 1]) if position + 1 < len(sys.argv) else 2)
 
 from auto_update import UpdateManager, take_instance_lock
+from platform_paths import data_root, is_mac_install
 from sync_version import APP_RELEASE
 from work_guard import ACTIVITY
 
-if (__name__ == "__main__" and getattr(sys, "frozen", False)
+if (__name__ == "__main__" and (getattr(sys, "frozen", False) or is_mac_install())
         and "--playwright-install" not in sys.argv and not take_instance_lock()):
     sys.exit(0)
 
@@ -58,7 +59,7 @@ NAVER_KEYRING_SERVICE = "NRC-Management-Naver"
 if getattr(sys, "frozen", False) and (sys.stdout is None or not hasattr(sys.stdout, "write")):
     # --windowed 빌드는 콘솔이 없어 sys.stdout/stderr가 None이라 print()가 죽는다.
     # 로그 파일로 대신 보내서 기존 print() 호출들이 계속 동작하게 한다.
-    _log_dir = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "NRCSync"
+    _log_dir = data_root()
     _log_dir.mkdir(parents=True, exist_ok=True)
     _log_file = open(_log_dir / "nrcsync.log", "a", encoding="utf-8", buffering=1)
     sys.stdout = _log_file
@@ -122,14 +123,19 @@ def release_active_request(_error):
 
 
 def install_dir():
-    return Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "NRCSync"
+    return data_root()
 
 
+# EXE 설치본과 맥 설치본은 업데이트 때 프로그램 폴더가 바뀌므로 자료를 설치 폴더의 data/에 둔다.
 DATA_DIR = (
-    install_dir() / "data" if getattr(sys, "frozen", False) else Path(__file__).parent / "data"
+    install_dir() / "data" if getattr(sys, "frozen", False) or is_mac_install() else Path(__file__).parent / "data"
 )
 sync_state = {"running": False, "completed": False, "error": None, "message": "대기 중"}
-update_manager = UpdateManager()
+if is_mac_install():
+    from mac_update import MacSourceUpdater
+    update_manager = MacSourceUpdater()
+else:
+    update_manager = UpdateManager()
 SCHEDULES_FILE = DATA_DIR / "sync_schedules.json"
 KEYRING_SERVICE = "NRC-Management-Scheduler"
 MANUAL_KEYRING_SERVICE = "NRC-Management-Manual"
@@ -1034,7 +1040,11 @@ def _tray_icon_image():
 
 
 def run_with_tray():
-    """트레이 아이콘이 되면 트레이로, 안 되면(라이브러리 없음 등) 콘솔 모드로 그냥 서버만 켠다."""
+    """트레이 아이콘이 되면 트레이로, 안 되면(라이브러리 없음 등) 콘솔 모드로 그냥 서버만 켠다.
+    맥은 launchd가 백그라운드로 실행하므로 트레이 없이 서버만 켠다(메뉴는 웹 앱·http://127.0.0.1:5050 화면으로)."""
+    if sys.platform == "darwin":
+        app.run(host="127.0.0.1", port=5050, debug=False, use_reloader=False)
+        return
     try:
         import pystray
     except Exception:

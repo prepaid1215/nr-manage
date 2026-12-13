@@ -14,6 +14,8 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
+from platform_paths import data_root, is_mac_install
+
 import keyring
 import scraper as scraper_module
 from scraper import run_combined, run_member_lookup, run_subtree_lookup
@@ -25,8 +27,8 @@ SUPABASE_URL = "https://ymagjzwebshfnjiisrao.supabase.co"
 SUPABASE_KEY = "sb_publishable_odxxHbBufV-ZSFlVJ8xFiw_18hBVyJf"
 CLOUD_COORDINATOR = "https://nrc-sync-cloud-sg.onrender.com"
 DATA_DIR = (
-    Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "NRCSync" / "data"
-    if getattr(sys, "frozen", False)
+    data_root() / "data"
+    if getattr(sys, "frozen", False) or is_mac_install()
     else Path(__file__).parent / "data"
 )
 DEVICE_FILE = DATA_DIR / "worker_device.json"

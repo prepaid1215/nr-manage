@@ -12,6 +12,8 @@ import time
 from datetime import date, datetime, timedelta, timezone
 from calendar import monthrange
 from pathlib import Path
+
+from platform_paths import data_root, is_mac_install
 from dotenv import load_dotenv
 from bs4 import BeautifulSoup
 from playwright.sync_api import sync_playwright
@@ -31,8 +33,8 @@ BASE_URL = "https://www.nrcom.com:447"
 USER_ID = os.getenv("NRC_USER_ID")
 USER_PW = os.getenv("NRC_USER_PW")
 DATA_DIR = (
-    Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "NRCSync" / "data"
-    if getattr(sys, "frozen", False)
+    data_root() / "data"
+    if getattr(sys, "frozen", False) or is_mac_install()
     else Path(__file__).parent / "data"
 )
 DATA_DIR.mkdir(parents=True, exist_ok=True)

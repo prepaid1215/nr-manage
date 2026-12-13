@@ -11,11 +11,13 @@ import sys
 import time
 from pathlib import Path
 
+from platform_paths import data_root, is_mac_install
+
 from playwright.sync_api import sync_playwright
 
 DATA_DIR = (
-    Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "NRCSync" / "data"
-    if getattr(sys, "frozen", False)
+    data_root() / "data"
+    if getattr(sys, "frozen", False) or is_mac_install()
     else Path(__file__).parent / "data"
 )
 SESSIONS_DIR = DATA_DIR / "naver_sessions"

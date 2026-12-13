@@ -14,6 +14,7 @@ import urllib.request
 import uuid
 from pathlib import Path
 
+from platform_paths import data_root
 from sync_version import APP_RELEASE, COLLECTOR_VERSION
 from work_guard import ACTIVITY
 
@@ -26,10 +27,26 @@ CREATE_HIDDEN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 _instance_handle = None
 
 
+def _take_posix_lock():
+    """맥·리눅스: 설치 폴더의 잠금 파일로 한 번에 하나만 실행한다(프로세스가 끝나면 OS가 자동으로 푼다)."""
+    global _instance_handle
+    import fcntl
+    root = install_root()
+    root.mkdir(parents=True, exist_ok=True)
+    handle = open(root / "nrcsync.lock", "a+")
+    try:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        handle.close()
+        return False
+    _instance_handle = handle
+    return True
+
+
 def take_instance_lock():
     global _instance_handle
     if os.name != "nt":
-        return True
+        return _take_posix_lock()
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p]
     kernel.CreateMutexW.restype = ctypes.c_void_p
@@ -46,7 +63,7 @@ def take_instance_lock():
 
 
 def install_root():
-    return Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "NRCSync"
+    return data_root()
 
 
 def atomic_json(path, data):
