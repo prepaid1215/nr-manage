@@ -49,14 +49,18 @@ class PlatformPathTests(unittest.TestCase):
             self.assertEqual(platform_paths.data_root(), Path("/tmp/nrc-x"))
 
     def test_mac_default_is_application_support(self):
-        with mock.patch.dict(os.environ, {}, clear=True), mock.patch.object(platform_paths.sys, "platform", "darwin"):
+        # 환경 변수를 통째로 지우면 Windows에서 홈 폴더(USERPROFILE)를 못 찾으므로 NRCSYNC_HOME만 뺀다.
+        env = {k: v for k, v in os.environ.items() if k != "NRCSYNC_HOME"}
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(platform_paths.sys, "platform", "darwin"):
             self.assertEqual(platform_paths.data_root(), Path.home() / "Library" / "Application Support" / "NRCSync")
             self.assertFalse(platform_paths.is_mac_install())
         with mock.patch.dict(os.environ, {"NRCSYNC_HOME": "/x"}), mock.patch.object(platform_paths.sys, "platform", "darwin"):
             self.assertTrue(platform_paths.is_mac_install())
 
     def test_windows_default_is_unchanged(self):
-        with mock.patch.dict(os.environ, {"LOCALAPPDATA": r"C:\Users\a\AppData\Local"}, clear=True), \
+        env = {k: v for k, v in os.environ.items() if k != "NRCSYNC_HOME"}
+        env["LOCALAPPDATA"] = r"C:\Users\a\AppData\Local"
+        with mock.patch.dict(os.environ, env, clear=True), \
                 mock.patch.object(platform_paths.sys, "platform", "win32"):
             self.assertEqual(platform_paths.data_root(), Path(r"C:\Users\a\AppData\Local") / "NRCSync")
             self.assertFalse(platform_paths.is_mac_install())
@@ -98,7 +102,7 @@ class UpdaterTests(unittest.TestCase):
         app = self.root / "app"
         (app / "mac").mkdir(parents=True)
         (app / "api.py").write_text("old")
-        (app / "mac" / "requirements-mac.txt").write_text("flask\n")
+        (app / "mac" / "requirements-mac.txt").write_bytes(b"flask\n")
         self.exits = []
         self.runs = []
 
@@ -200,7 +204,7 @@ class UpdaterTests(unittest.TestCase):
 class LauncherTests(unittest.TestCase):
     def run_launcher(self, root, state):
         (root / "update-state.json").write_text(json.dumps(state))
-        launcher = (HERE / "mac" / "launcher.py").read_text()
+        launcher = (HERE / "mac" / "launcher.py").read_text(encoding="utf-8")
         namespace = {"__name__": "launcher_test"}
         exec(compile(launcher, "launcher.py", "exec"), namespace)
         with mock.patch.dict(os.environ, {"NRCSYNC_HOME": str(root)}), \

@@ -37,25 +37,36 @@ try {
     Invoke-RestMethod https://astral.sh/uv/install.ps1 | Invoke-Expression
   }
   $venv = Join-Path $work 'venv'
-  if (-not (Test-Path (Join-Path $venv 'Scripts\python.exe'))) { & $uv venv --seed --python 3.12 $venv; if ($LASTEXITCODE) { Fail 'Python 환경을 만들지 못했습니다.' } }
+  if (-not (Test-Path (Join-Path $venv 'Scripts\python.exe'))) {
+    $ErrorActionPreference = 'Continue'; & $uv venv --seed --python 3.12 $venv; $nativeCode = $LASTEXITCODE; $ErrorActionPreference = 'Stop'
+    if ($nativeCode) { Fail 'Python 환경을 만들지 못했습니다.' }
+  }
   $py = Join-Path $venv 'Scripts\python.exe'
+  $ErrorActionPreference = 'Continue'
   & $py -m pip install --disable-pip-version-check -q -r (Join-Path $client 'requirements-build.txt')
-  if ($LASTEXITCODE) { Fail '빌드 패키지를 설치하지 못했습니다.' }
+  $nativeCode = $LASTEXITCODE; $ErrorActionPreference = 'Stop'
+  if ($nativeCode) { Fail '빌드 패키지를 설치하지 못했습니다.' }
 
   Step '3/5 수집기 테스트'
   Push-Location $client
-  $testOut = & $py -m unittest discover -s tests 2>&1 | Out-String
+  # PowerShell 5.1은 2>&1로 받은 파이썬 stderr(unittest 출력)를 오류로 보고 Stop에서 멈추므로 잠깐 Continue로 둔다.
+  $ErrorActionPreference = 'Continue'
+  $testOut = (& $py -m unittest discover -s tests 2>&1 | ForEach-Object { "$_" }) -join "`n"
   $testCode = $LASTEXITCODE
+  $ErrorActionPreference = 'Stop'
   Pop-Location
+  Set-Content -Path (Join-Path $out 'test-details.txt') -Value $testOut -Encoding UTF8
   Write-Host $testOut
-  if ($testCode) { Fail '수집기 테스트가 실패했습니다. 빌드하지 않습니다.' }
+  if ($testCode) { Fail '수집기 테스트가 실패했습니다. 빌드하지 않습니다(release-out\test-details.txt 참고).' }
   $testsPassed = 0
   if ($testOut -match 'Ran (\d+) tests') { $testsPassed = [int]$Matches[1] }
 
   Step '4/5 후보 EXE 빌드 (몇 분 걸립니다)'
   Push-Location $client
+  $ErrorActionPreference = 'Continue'
   & $py build_release.py
-  $buildCode = $LASTEXITCODE
+  $nativeCode = $LASTEXITCODE; $ErrorActionPreference = 'Stop'
+  $buildCode = $nativeCode
   Pop-Location
   if ($buildCode) { Fail '빌드가 실패했습니다.' }
   $candidate = Join-Path $client 'build\candidate'
@@ -66,9 +77,11 @@ try {
   $scanStart = Get-Date
   $mp = Join-Path $env:ProgramFiles 'Windows Defender\MpCmdRun.exe'
   if (-not (Test-Path $mp)) { Fail 'Microsoft Defender(MpCmdRun)를 찾지 못했습니다.' }
-  & $mp -SignatureUpdate | Out-Null
+  $ErrorActionPreference = 'Continue'; & $mp -SignatureUpdate | Out-Null; $ErrorActionPreference = 'Stop'
+  $ErrorActionPreference = 'Continue'
   & $mp -Scan -ScanType 3 -File $exe -DisableRemediation
   $scanCode = $LASTEXITCODE
+  $ErrorActionPreference = 'Stop'
   $scanDone = Get-Date
   $detections = @(Get-MpThreatDetection -ErrorAction SilentlyContinue | Where-Object { $_.InitialDetectionTime -ge $scanStart.AddMinutes(-30) -and ($_.Resources -join ' ') -like '*NRCSync*' })
   if ($scanCode -ne 0 -or $detections.Count -gt 0 -or -not (Test-Path $exe)) {
