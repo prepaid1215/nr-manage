@@ -1,9 +1,9 @@
 import { maskNo } from "./member-no.js?v=20261213-11";
 import { supabase } from "./supabase.js?v=20260829-34";
-import { lineChildren, subtreeGroups, splitNames, resolveNames, closingRound, withDeltas, toPeopleCsv, labelCodes, groupPeople, personValue, GRID_METRICS, monthDates, nextDate, buildGrid, toGridCsv, matchPeople, trackedPeople, kstDate, snapshotRows, withProvisional, finalPreviewRows, FINAL_RULE_START, closingRound as closingRoundOf, moveCode, dropCode, weekSummaries, lineNames } from "./records-logic.js?v=20261213-19";
+import { lineChildren, subtreeGroups, splitNames, resolveNames, closingRound, withDeltas, toPeopleCsv, labelCodes, groupPeople, personValue, GRID_METRICS, monthDates, nextDate, buildGrid, toGridCsv, matchPeople, trackedPeople, kstDate, snapshotRows, withProvisional, finalPreviewRows, FINAL_RULE_START, closingRound as closingRoundOf, moveCode, dropCode, weekSummaries, lineNames } from "./records-logic.js?v=20261213-20";
 import { recordSetupCard } from "./record-setup.js?v=20261213-15";
 import { growthPane } from "./growth-view.js?v=20261213-11";
-import { savedViewsKey, loadViews, saveViews, upsertView } from "./subtree-view.js?v=20261213-13";
+import { savedViewsKey, loadViews, saveViews, upsertView, enqueueSubtrees } from "./subtree-view.js?v=20261213-20";
 import { buildSeries, signalFor, lineAssessment, DAILY_RULE, lastDay as monthLast } from "./growth-logic.js?v=20261213-10";
 
 // 기록 탭: 매일 저장된 코드별 대실적·소실적·실회선을 날짜별로 보고 엑셀(CSV)로 내려받는다.
@@ -816,7 +816,7 @@ export async function recordsPage(root, me, tools = {}) {
         renderGridPickers();
         drawGrid();
         renderLookups();
-        $("rcLookupStatus").textContent = "표에 등록했습니다. 다음 수집부터 함께 조회해 기록하고, 첫 기록은 등록 뒤 저녁(18~24시) 수집을 마친 다음 날 오전 6시 30분 이후에 생깁니다.";
+        $("rcLookupStatus").textContent = `표에 등록했습니다. 다음 수집부터 함께 조회해 기록하고, 첫 기록은 등록 뒤 저녁(18~24시) 수집을 마친 다음 날 오전 6시 30분 이후에 생깁니다.${treeNote(queueTrees([String(group)]))}`;
       } catch (error) {
         const message = String(error.message || error);
         $("rcError").textContent = /nrc_tracked_members|schema cache|does not exist/.test(message)
@@ -1000,7 +1000,7 @@ export async function recordsPage(root, me, tools = {}) {
         saveTabs();
         renderGridPickers();
         drawGrid();
-        $("rcLookupStatus").textContent = `${groups.length}명(${groups.map((g) => g.name).join(", ")})을 표에 등록했습니다. 다음 수집부터 매일 기록되고, 첫 기록은 등록 뒤 저녁(18~24시) 수집을 마친 다음 날 오전 6시 30분 이후에 생깁니다.`;
+        $("rcLookupStatus").textContent = `${groups.length}명(${groups.map((g) => g.name).join(", ")})을 표에 등록했습니다. 다음 수집부터 매일 기록되고, 첫 기록은 등록 뒤 저녁(18~24시) 수집을 마친 다음 날 오전 6시 30분 이후에 생깁니다.${treeNote(queueTrees(groups.map((g) => g.code)))}`;
       } catch (error) {
         $("rcError").textContent = `표에 등록하지 못했습니다: ${error.message || error}`;
       } finally {
@@ -1072,7 +1072,7 @@ export async function recordsPage(root, me, tools = {}) {
             } else if (!grid.codes.includes(choice.code)) grid.codes.push(choice.code);
             pending.splice(i, 1);
             $("rcAddNames").value = splitNames($("rcAddNames").value).filter((n) => n !== item.name).join(", ");
-            $("rcLookupStatus").textContent = `${item.name} ${maskNo(choice.code)}을(를) ${item.kind !== "list" && !choice.taken ? "표에 등록했습니다. 다음 수집부터 매일 기록됩니다." : "탭에 추가했습니다."}`;
+            $("rcLookupStatus").textContent = `${item.name} ${maskNo(choice.code)}을(를) ${item.kind !== "list" && !choice.taken ? "표에 등록했습니다. 다음 수집부터 매일 기록됩니다." : "탭에 추가했습니다."}${treeNote(queueTrees([choice.code]))}`;
             saveTabs();
             renderGridPickers();
             drawGrid();
@@ -1099,11 +1099,22 @@ export async function recordsPage(root, me, tools = {}) {
       $("rcLookupStatus").textContent = "지금 찾는 사람까지만 마치고 멈춥니다...";
     };
     const trackedCount = () => new Set(state.tracked.map((r) => String(r.user_id))).size;
+    // 기록 탭에 추가한 사람마다 아래 10단계 계보를 내 계보도로 가져온다(앱 전체 대기열, 오늘 이미 가져온 사람은 건너뜀).
+    const queueTrees = (codes) => {
+      if (!tools.fetchSubtree) return 0;
+      const all = peopleOf();
+      const members = [...new Set(codes.map(String))]
+        .filter((c) => /^\d+$/.test(c))
+        .map((c) => ({ userId: c, userName: all.find((p) => p.code === c)?.name || "", sourceAccountId: state.account }));
+      return enqueueSubtrees(me.id, tools.fetchSubtree, members);
+    };
+    const treeNote = (n) => (n ? ` 내 계보도에 ${n}명의 계보도(아래 10단계)를 차례로 가져옵니다.` : "");
     $("rcAddRun").onclick = async () => {
       const names = splitNames($("rcAddNames").value);
       if (!names.length || lookingUp) return;
       lookingUp = true;
       addStop = false;
+      const tabsBefore = grid.codes.slice();
       $("rcAddRun").disabled = true;
       $("rcError").textContent = "";
       const plan = resolveNames(names, peopleOf(), loadViews(subKey).filter((v) => !v.sourceAccountId || v.sourceAccountId === state.account), subTaken());
@@ -1207,6 +1218,7 @@ export async function recordsPage(root, me, tools = {}) {
       lookingUp = false;
       $("rcAddRun").disabled = false;
       $("rcAddStop").hidden = true;
+      const treeCount = queueTrees(grid.codes.filter((c) => !tabsBefore.includes(c)));
       const keep = [...done.pick, ...done.missing, ...done.failed.map((n) => n.replace(/\(.*$/, "")), ...done.limit, ...left];
       $("rcAddNames").value = names.filter((n) => keep.includes(n)).join(", ");
       saveTabs();
@@ -1223,7 +1235,7 @@ export async function recordsPage(root, me, tools = {}) {
       if (done.limit.length) parts.push(`등록 한도(코드 ${TRACK_LIMIT}개) 초과 ${done.limit.length}명(${done.limit.join(", ")})`);
       if (done.failed.length) parts.push(`오류 ${done.failed.length}명(${done.failed.join(", ")})`);
       if (left.length) parts.push(`멈춤으로 남은 ${left.length}명`);
-      $("rcLookupStatus").textContent = `${parts.join(" · ") || "처리한 이름이 없습니다."}${done.added.length ? ". 새로 등록한 사람은 다음 수집부터 매일 기록됩니다." : ""}${$("rcAddNames").value ? " 남은 이름은 입력 칸에 그대로 두었습니다." : ""}`;
+      $("rcLookupStatus").textContent = `${parts.join(" · ") || "처리한 이름이 없습니다."}${done.added.length ? ". 새로 등록한 사람은 다음 수집부터 매일 기록됩니다." : ""}${$("rcAddNames").value ? " 남은 이름은 입력 칸에 그대로 두었습니다." : ""}${treeNote(treeCount)}`;
       if (!$("rcAddNames").value && !done.pick.length) $("rcAddBox").hidden = true;
     };
     $("rcSubBase").onkeydown = (event) => {

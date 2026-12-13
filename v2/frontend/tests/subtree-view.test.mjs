@@ -12,8 +12,11 @@ assert.deepEqual(list.map((x) => x.rootId), ["5", "4", "3", "2", "1"]);
 list = upsertView(list, v("3", 9));
 assert.deepEqual(list.map((x) => x.rootId), ["3", "5", "4", "2", "1"]);
 assert.equal(list[0].n, 9);
-list = upsertView(list, v("6"));
-assert.deepEqual(list.map((x) => x.rootId), ["6", "3", "5", "4", "2"]);
+list = upsertView(list, v("6"), 5);
+assert.deepEqual(list.map((x) => x.rootId), ["6", "3", "5", "4", "2"], "keep 개수만 남김");
+let many = [];
+for (let i = 0; i < 40; i++) many = upsertView(many, v(String(i)));
+assert.equal(many.length, 30, "기본 30개까지 보관");
 assert.equal(savedViewsKey("abc"), "nrc.subtree.views.abc");
 
 // 회원번호가 있는 코드만 고를 수 있다.

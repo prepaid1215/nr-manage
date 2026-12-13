@@ -12,7 +12,75 @@ import { buildPerformanceModel } from "./performance-calculator.js?v=20261108-3"
 const safe = (value) =>
   String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const number = (value) => Number(value || 0).toLocaleString("ko-KR");
-const KEEP = 5;
+const KEEP = 30; // 기록 탭 사람들의 계보도를 함께 보관(저장 공간이 모자라면 오래된 것부터 뺀다)
+
+// 가져오기 결과(서버 대기열 kind='subtree')를 저장용 모양으로.
+export function viewFromResult(result, member = {}) {
+  return {
+    rootId: String(result.rootId || member.userId),
+    rootName: result.rootName || member.userName || "",
+    rankCd: member.rankCd || "",
+    sourceAccountId: result.sourceAccountId || member.sourceAccountId || "",
+    fetchedAt: new Date().toISOString(),
+    payDate: result.payDate || "",
+    total: Number(result.total || result.rstLst.length),
+    salesCount: Number(result.salesCount ?? (result.members || []).length),
+    rstLst: result.rstLst,
+    members: result.members || [],
+  };
+}
+
+// ---- 계보도 가져오기 대기열(앱 전체에서 하나) ----
+// 기록 탭에 사람을 추가하면 그 사람마다 아래 10단계 계보를 차례로 가져와 내 계보도에 쌓는다. 화면을 옮겨도 계속된다(앱을 닫으면 멈춤).
+// 오늘 이미 가져온 사람은 건너뛴다(force면 다시). 진행이 바뀔 때마다 window에 "nrc-subtree-queue" 이벤트를 보낸다.
+const queue = { items: [], current: null, done: 0, failed: [], fetch: null, meId: "" };
+const emit = () => { try { window.dispatchEvent(new CustomEvent("nrc-subtree-queue")); } catch {} };
+export function subtreeQueueState() {
+  return { current: queue.current, waiting: queue.items.map((m) => m.userName || m.userId), done: queue.done, failed: queue.failed.slice() };
+}
+export function enqueueSubtrees(meId, fetchSubtree, members, { force = false } = {}) {
+  if (!fetchSubtree || !meId) return 0;
+  queue.fetch = fetchSubtree;
+  queue.meId = meId;
+  const today = new Date().toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul" });
+  const saved = loadViews(savedViewsKey(meId));
+  let added = 0;
+  for (const m of members || []) {
+    const id = String(m?.userId || "").replace(/\D/g, "");
+    if (!id) continue;
+    if (queue.current?.userId === id || queue.items.some((x) => x.userId === id)) continue;
+    const old = saved.find((v) => String(v.rootId) === id);
+    if (!force && old?.fetchedAt && new Date(old.fetchedAt).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul" }) === today) continue;
+    queue.items.push({ ...m, userId: id });
+    added += 1;
+  }
+  if (added) {
+    emit();
+    if (!queue.current) runQueue();
+  }
+  return added;
+}
+async function runQueue() {
+  while (queue.items.length) {
+    const member = queue.items.shift();
+    queue.current = { ...member, step: "queued" };
+    emit();
+    try {
+      const result = await queue.fetch(member, member.sourceAccountId || "", (step) => {
+        if (queue.current) queue.current.step = step;
+        emit();
+      });
+      if (!Array.isArray(result?.rstLst) || !result.rstLst.length) throw Error("NRC에서 계보를 받지 못했습니다.");
+      const key = savedViewsKey(queue.meId);
+      saveViews(key, upsertView(loadViews(key), viewFromResult(result, member)));
+      queue.done += 1;
+    } catch (error) {
+      queue.failed.push(`${member.userName || member.userId}: ${error?.message || error}`);
+    }
+    queue.current = null;
+    emit();
+  }
+}
 
 export function savedViewsKey(meId) {
   return `nrc.subtree.views.${meId}`;
@@ -55,10 +123,25 @@ export function subtreeCard(host, me, tools = {}) {
   let depth = 10;
   let zoom = 1;
   let busy = false;
+  let mode = views.length > 1 ? "all" : "one"; // all = 가져온 계보도를 위에서부터 모두 펼쳐 보기, one = 하나만 크게(박스 눌러 이동)
+  // 기록 탭에 열어 둔 사람 순서(계정 상관없이). 펼쳐 보기 순서와 "기록 탭 사람들 계보도 가져오기"에 쓴다.
+  const recordCodes = () => {
+    const codes = [];
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (!k || !k.startsWith("nrc.records.tabs.")) continue;
+        const saved = JSON.parse(localStorage.getItem(k) || "null");
+        for (const c of saved?.codes || []) if (/^\d+$/.test(String(c)) && !codes.includes(String(c))) codes.push(String(c));
+      }
+    } catch {}
+    return codes;
+  };
 
-  host.innerHTML = `<div class="section-head"><div><h2>10단계 밖 하위 보기</h2><p class="help">NRC 계보도의 '회원명 검색'처럼 산하 회원 한 명을 맨 위에 두고 그 아래 10단계를 NRC에서 가져옵니다. 위 계보도는 나를 기준으로 10단계까지만 있어서, 더 깊은 조직은 여기서 기준을 옮겨 가며 봅니다. 승인된 수집 PC(NRC Sync 최신 버전)가 가져오며 1~5분쯤 걸립니다.</p></div></div>
+  host.innerHTML = `<div class="section-head"><div><h2>사람별 계보도 (아래 10단계)</h2><p class="help">기록 탭에 사람을 추가하면 그 사람마다 아래 10단계 계보도를 NRC에서 가져와 여기에 차례로 펼쳐 보여 줍니다(내 계보 10단계 밖 사람 포함). 승인된 수집 PC(NRC Sync 최신 버전)가 한 명씩 가져오며 한 명에 1~5분 걸립니다. 이름으로 한 명만 따로 찾아 가져올 수도 있습니다.</p></div></div>
 <div class="rc-controls"><label>회원 이름<input id="stName" placeholder="예: 김문경" autocomplete="off"></label><button class="secondary compact" id="stFind" type="button">NRC에서 찾기</button></div>
 <p class="help" id="stStatus"></p><div class="error" id="stError"></div><div id="stFound"></div>
+<div class="rc-controls" style="align-items:center"><button class="secondary compact" id="stFromRecords" type="button" title="기록 탭에 열어 둔 사람마다 아래 10단계를 차례로 가져옵니다">기록 탭 사람들 계보도 가져오기</button><span class="help" id="stQueue"></span></div>
 <div id="stSaved" class="rc-controls" style="flex-wrap:wrap"></div><div id="stView"></div>`;
   const el = (id) => host.querySelector(`#${id}`);
   const live = () => host.isConnected;
@@ -67,14 +150,46 @@ export function subtreeCard(host, me, tools = {}) {
 
   const drawSaved = () => {
     el("stSaved").innerHTML = views.length
-      ? `<span class="help">가져온 기준:</span>${views
-          .map((v) => `<span class="rc-ptab${current && String(current.rootId) === String(v.rootId) ? " active" : ""}"><button type="button" data-st-open="${safe(v.rootId)}">${safe(maskNo(v.rootName || v.rootId))} ${safe(maskNo(v.rootId))}</button><button type="button" data-st-drop="${safe(v.rootId)}" title="목록에서 지우기">×</button></span>`)
+      ? `<span class="help">가져온 계보도:</span>${views.length > 1 ? `<span class="rc-ptab${mode === "all" ? " active" : ""}"><button type="button" data-st-all>전체 펼쳐 보기 (${views.length})</button></span>` : ""}${views
+          .map((v) => `<span class="rc-ptab${mode === "one" && current && String(current.rootId) === String(v.rootId) ? " active" : ""}"><button type="button" data-st-open="${safe(v.rootId)}">${safe(maskNo(v.rootName || v.rootId))} ${safe(maskNo(v.rootId))}</button><button type="button" data-st-drop="${safe(v.rootId)}" title="목록에서 지우기">×</button></span>`)
           .join("")}`
       : "";
   };
 
+  const models = new Map(); // 펼쳐 보기에서 계보마다 다시 계산하지 않게(가져온 시각이 같으면 재사용)
+  const modelOf = (v) => {
+    const k = `${v.rootId}|${v.fetchedAt}`;
+    if (!models.has(k)) models.set(k, buildPerformanceModel({ rstLst: v.rstLst, members: v.members || [] }));
+    return models.get(k);
+  };
+  const drawAll = () => {
+    const box = el("stView");
+    const order = recordCodes();
+    const rank = (v) => {
+      const i = order.indexOf(String(v.rootId));
+      return i < 0 ? 1e6 : i;
+    };
+    const list = [...views].sort((a, b) => rank(a) - rank(b));
+    const btn = 'class="secondary compact" style="width:auto;margin:0;white-space:nowrap"';
+    box.innerHTML = `<div class="tree-focus-bar"><span>가져온 계보도 ${list.length}개 · 기록 탭 순서</span><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span style="display:flex;gap:4px"><button ${btn} data-st-zoom="out" type="button" aria-label="축소">−</button><button ${btn} data-st-zoom="reset" type="button">${Math.round(zoom * 100)}%</button><button ${btn} data-st-zoom="in" type="button" aria-label="확대">＋</button></span><label style="display:flex;align-items:center;gap:4px;white-space:nowrap">단계 <select id="stDepth" style="width:auto">${[3, 4, 5, 6, 7, 8, 9, 10].map((n) => `<option value="${n}"${n === depth ? " selected" : ""}>${n}</option>`).join("")}</select></label></div></div>${list
+      .map((v) => {
+        let tree;
+        try {
+          const model = modelOf(v);
+          const notes = Object.fromEntries(model.missingSalesIds.map((id) => [id, "매출 미수집"]));
+          tree = boxTreeHtml({ byId: model.byId, children: model.children }, String(v.rootId), { depth, notes, hideDate: true, showLines: true, edgeTotals: true });
+        } catch (error) {
+          tree = `<p class="error">계보를 그리지 못했습니다: ${safe(error.message || error)}</p>`;
+        }
+        const fetched = v.fetchedAt ? new Date(v.fetchedAt).toLocaleString("ko-KR") : "-";
+        return `<div class="st-sec" data-st-sec="${safe(v.rootId)}"><div class="tree-focus-bar" style="margin-top:14px"><span><b>${safe(v.rootName || maskNo(v.rootId))} ${safe(maskNo(v.rootId))}</b> <small class="help">${safe(fetched)} · ${number(v.total || v.rstLst.length)}명</small></span><div style="display:flex;gap:6px"><button ${btn} data-st-reload="${safe(v.rootId)}" type="button">다시 가져오기</button><button ${btn} data-st-open="${safe(v.rootId)}" type="button">크게 보기</button><button ${btn} data-st-drop="${safe(v.rootId)}" type="button" aria-label="지우기">×</button></div></div><div class="box-tree pannable-tree" style="overflow:auto;max-height:75vh"><div class="tree-stage" style="zoom:${zoom}">${tree}</div></div></div>`;
+      })
+      .join("")}`;
+  };
+
   const drawView = () => {
     const box = el("stView");
+    if (mode === "all" && views.length > 1) return drawAll();
     if (!current) {
       box.innerHTML = "";
       return;
@@ -117,22 +232,12 @@ export function subtreeCard(host, me, tools = {}) {
       const result = await tools.fetchSubtree(member, member.sourceAccountId || "", (step) =>
         status(step === "running" ? `${label}: 수집 PC가 NRC에서 계보와 매출을 읽는 중... (1~5분)` : `${label}: 수집 PC를 기다리는 중...`));
       if (!Array.isArray(result?.rstLst) || !result.rstLst.length) throw Error("NRC에서 계보를 받지 못했습니다.");
-      const view = {
-        rootId: String(result.rootId || member.userId),
-        rootName: result.rootName || member.userName || "",
-        rankCd: member.rankCd || "",
-        sourceAccountId: result.sourceAccountId || member.sourceAccountId || "",
-        fetchedAt: new Date().toISOString(),
-        payDate: result.payDate || "",
-        total: Number(result.total || result.rstLst.length),
-        salesCount: Number(result.salesCount ?? (result.members || []).length),
-        rstLst: result.rstLst,
-        members: result.members || [],
-      };
+      const view = viewFromResult(result, member);
       views = upsertView(views, view);
       saveViews(key, views);
       current = view;
       focus = view.rootId;
+      mode = "one";
       status(`${label} 기준 계보를 가져왔습니다.`);
       draw();
     } catch (error) {
@@ -181,10 +286,29 @@ export function subtreeCard(host, me, tools = {}) {
     event.stopPropagation();
     const t = event.target;
     if (t.closest("#stFind")) return find();
+    if (t.closest("#stFromRecords")) {
+      const codes = recordCodes();
+      if (!codes.length) return fail("기록 탭에 열어 둔 사람이 없습니다. 기록 탭에서 + 로 사람을 먼저 추가하세요.");
+      fail("");
+      const n = enqueueSubtrees(me.id, tools.fetchSubtree, codes.map((userId) => ({ userId })));
+      if (!n) status("기록 탭 사람들의 계보도는 오늘 이미 모두 가져왔습니다.");
+      return;
+    }
+    if (t.closest("[data-st-all]")) {
+      mode = "all";
+      return draw();
+    }
+    const reload = t.closest("[data-st-reload]");
+    if (reload) {
+      const v = views.find((x) => String(x.rootId) === reload.dataset.stReload);
+      enqueueSubtrees(me.id, tools.fetchSubtree, [{ userId: reload.dataset.stReload, userName: v?.rootName || "", rankCd: v?.rankCd || "", sourceAccountId: v?.sourceAccountId || "" }], { force: true });
+      return;
+    }
     const pick = t.closest("[data-st-pick]");
     if (pick) return fetchFor(found[Number(pick.dataset.stPick)]);
     const open = t.closest("[data-st-open]");
     if (open) {
+      mode = "one";
       current = views.find((v) => String(v.rootId) === open.dataset.stOpen) || current;
       focus = String(current.rootId);
       return draw();
@@ -203,8 +327,7 @@ export function subtreeCard(host, me, tools = {}) {
     if (zoomBtn) {
       const kind = zoomBtn.dataset.stZoom;
       zoom = Math.min(1.6, Math.max(0.3, Number((kind === "out" ? zoom - 0.1 : kind === "in" ? zoom + 0.1 : 1).toFixed(2))));
-      const stage = host.querySelector("#stView .tree-stage");
-      if (stage) stage.style.zoom = zoom;
+      host.querySelectorAll("#stView .tree-stage").forEach((stage) => (stage.style.zoom = zoom));
       const label = host.querySelector('[data-st-zoom="reset"]');
       if (label) label.textContent = `${Math.round(zoom * 100)}%`;
       return;
@@ -223,6 +346,14 @@ export function subtreeCard(host, me, tools = {}) {
     }
     const box = t.closest("[data-member]");
     if (box) {
+      const sec = box.closest("[data-st-sec]");
+      if (sec) {
+        // 펼쳐 보기에서 박스를 누르면 그 계보를 크게 열고 그 사람을 맨 위로.
+        mode = "one";
+        current = views.find((v) => String(v.rootId) === sec.dataset.stSec) || current;
+        focus = String(box.dataset.member);
+        return draw();
+      }
       focus = String(box.dataset.member);
       return drawView();
     }
@@ -242,5 +373,32 @@ export function subtreeCard(host, me, tools = {}) {
     }
   });
 
+  const showQueue = () => {
+    if (!live()) return;
+    const q = subtreeQueueState();
+    const who = (m) => m ? `${m.userName || maskNo(m.userId)}` : "";
+    el("stQueue").textContent = q.current
+      ? `계보도 가져오는 중: ${who(q.current)}${q.current.step === "running" ? " (NRC에서 읽는 중, 1~5분)" : " (수집 PC 기다리는 중)"}${q.waiting.length ? ` · 대기 ${q.waiting.length}명` : ""}`
+      : q.failed.length
+        ? `가져오지 못함: ${q.failed.slice(-3).join(" / ")}`
+        : "";
+  };
+  const onQueue = () => {
+    if (!live()) {
+      window.removeEventListener("nrc-subtree-queue", onQueue);
+      return;
+    }
+    const before = views.length;
+    views = loadViews(key);
+    if (!current && views.length) {
+      current = views[0];
+      focus = String(current.rootId);
+    }
+    if (views.length > 1 && before <= 1) mode = "all";
+    showQueue();
+    draw();
+  };
+  window.addEventListener("nrc-subtree-queue", onQueue);
+  showQueue();
   draw();
 }
