@@ -16,7 +16,7 @@ from pathlib import Path
 
 import keyring
 import scraper as scraper_module
-from scraper import run_combined, run_member_lookup
+from scraper import run_combined, run_member_lookup, run_subtree_lookup
 from work_guard import ACTIVITY
 from sync_version import COLLECTOR_VERSION
 
@@ -365,10 +365,17 @@ def process_lookup_job(job):
     result, error = None, None
     try:
         credentials = job.get("credentials") or {}
-        found = run_member_lookup(
-            str(job.get("name") or ""), str(credentials["loginId"]), str(credentials["password"]),
-            str(job.get("payDate") or "") or None,
-        )
+        if job.get("kind") == "subtree":
+            # 내 계보도 "10단계 밖 하위 보기": 산하 회원 한 명을 기준으로 계보와 매출을 가져온다.
+            found = run_subtree_lookup(
+                str(job.get("userId") or ""), str(job.get("rankCd") or ""), str(job.get("name") or ""),
+                str(credentials["loginId"]), str(credentials["password"]),
+            )
+        else:
+            found = run_member_lookup(
+                str(job.get("name") or ""), str(credentials["loginId"]), str(credentials["password"]),
+                str(job.get("payDate") or "") or None,
+            )
         result = {"sourceAccountId": job.get("sourceAccountId") or credentials.get("loginId"), **found}
     except ValueError as exc:
         error = str(exc)[:300]

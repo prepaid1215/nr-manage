@@ -102,5 +102,20 @@ class ProcessLookupTests(unittest.TestCase):
         self.assertNotIn("pw-secret", logged)
 
 
+    def test_subtree_job_runs_the_subtree_lookup(self):
+        job = {**JOB, "kind": "subtree", "userId": "928695", "rankCd": "10", "name": "김문경"}
+        found = {"kind": "subtree", "rootId": "928695", "rstLst": [{"userId": "928695"}], "members": []}
+        subtree = mock.Mock(return_value=found)
+        member = mock.Mock()
+        coordinator = mock.Mock(return_value={"ok": True})
+        with mock.patch.object(worker, "run_subtree_lookup", subtree), \
+                mock.patch.object(worker, "run_member_lookup", member), \
+                mock.patch.object(worker, "_coordinator", coordinator):
+            worker.process_lookup_job(job)
+        subtree.assert_called_once_with("928695", "10", "김문경", "acct1", "pw-secret")
+        member.assert_not_called()
+        coordinator.assert_called_once_with("/worker/lookup/complete", {
+            "deviceId": DEVICE["id"], "jobId": JOB["id"], "result": {"sourceAccountId": "acct1", **found}})
+
 if __name__ == "__main__":
     unittest.main()

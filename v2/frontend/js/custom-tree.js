@@ -2,6 +2,7 @@ import { supabase } from "./supabase.js?v=20260829-34";
 import { boxTreeHtml } from "./box-tree.js?v=20261128-1";
 import { buildPerformanceModel } from "./performance-calculator.js?v=20261108-3";
 import { buildPersons, litPersonTree, buildCodeView, litCodesOf, codeNotes } from "./custom-tree-logic.js?v=20261123-1";
+import { subtreeCard } from "./subtree-view.js?v=20261213-3";
 
 const EXCLUDE_TABLE = "nrc_custom_tree_exclusions";
 const PICK_TABLE = "nrc_custom_tree_picks";
@@ -28,9 +29,12 @@ export async function loadPicks(me) {
 
 let removeDragGuard = null;
 
-export async function customTreePage(root, me) {
-  root.innerHTML = `<section class="card"><div class="section-head"><div><h2>내 계보도</h2><p class="help" id="ctInfo">불러오는 중...</p></div></div><div id="ctError" class="error"></div><div id="ctBody"></div></section>`;
+export async function customTreePage(root, me, tools = {}) {
+  root.innerHTML = `<section class="card"><div class="section-head"><div><h2>내 계보도</h2><p class="help" id="ctInfo">불러오는 중...</p></div></div><div id="ctError" class="error"></div><div id="ctBody"></div></section><section class="card" id="ctSubtree"></section>`;
   const $ = (id) => document.getElementById(id);
+  // 10단계 밖 하위 보기(subtree-view.js). 수집 자료가 없어도 쓸 수 있게 먼저 붙인다.
+  if (tools.fetchSubtree && tools.lookupMember) subtreeCard($("ctSubtree"), me, tools);
+  else $("ctSubtree").remove();
 
   const { data, error } = await supabase
     .from("nrc_sync_snapshots")

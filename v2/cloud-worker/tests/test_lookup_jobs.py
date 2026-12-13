@@ -232,5 +232,59 @@ class LookupJobTests(unittest.TestCase):
         self.assertEqual(self.request_lookup().status_code, 429)
 
 
+    # ── 기준 회원 계보(kind='subtree') ──
+    SUBTREE_PC = "20261213-subtree-1"
+
+    def request_subtree(self, user=ALICE, user_id="*928695", rank_cd="10", name="김문경"):
+        return self.post("/lookup/request", user, {"kind": "subtree", "userId": user_id, "rankCd": rank_cd, "name": name})
+
+    def test_subtree_request_needs_a_valid_member_number(self):
+        self.add_pc(ALICE_PC, ALICE, version=self.SUBTREE_PC)
+        self.assertEqual(self.request_subtree(user_id="abc").status_code, 400)
+        self.assertEqual(self.request_subtree(user_id="1" * 13).status_code, 400)
+
+    def test_subtree_needs_a_subtree_capable_pc_and_has_no_local_fallback_code(self):
+        self.add_pc(ALICE_PC, ALICE)  # 이름 찾기만 되는 수집기(20261130)
+        response = self.request_subtree()
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.get_json()["code"], "NO_SUBTREE_PC")
+        self.assertEqual(self.store.jobs, [])
+
+    def test_subtree_job_is_stored_and_handed_out_with_its_target(self):
+        self.add_pc(ALICE_PC, ALICE, version=self.SUBTREE_PC)
+        created = self.request_subtree().get_json()
+        job = self.store.jobs[0]
+        self.assertEqual((job["kind"], job["target_user_id"], job["target_rank_cd"], job["name"]),
+                         ("subtree", "928695", "10", "김문경"))
+        taken = self.claim(ALICE, ALICE_PC, version=self.SUBTREE_PC).get_json()["job"]
+        self.assertEqual((taken["id"], taken["kind"], taken["userId"], taken["rankCd"]),
+                         (created["id"], "subtree", "928695", "10"))
+
+    def test_member_job_keeps_its_old_shape(self):
+        self.add_pc(ALICE_PC, ALICE)
+        self.request_lookup()
+        self.assertNotIn("kind", self.store.jobs[0])  # SQL 적용 전 DB에도 그대로 넣을 수 있다
+        self.assertNotIn("kind", self.claim(ALICE, ALICE_PC).get_json()["job"])
+
+    def test_lookup_only_collector_skips_subtree_jobs_but_takes_member_jobs(self):
+        self.add_pc(ALICE_PC, ALICE, version=self.SUBTREE_PC)
+        self.add_pc(BOB_PC, BOB)  # 이름 찾기만 되는 수집기
+        self.request_subtree()
+        self.request_lookup()
+        for job in self.store.jobs:
+            job["created_at"] = (datetime.now(timezone.utc) - timedelta(seconds=30)).isoformat()
+        taken = self.claim(BOB, BOB_PC).get_json()["job"]
+        self.assertEqual(taken["name"], "홍길동")
+        self.assertEqual(self.store.jobs[0]["status"], "QUEUED")
+
+    def test_subtree_job_gets_a_longer_run_limit(self):
+        self.add_pc(ALICE_PC, ALICE, version=self.SUBTREE_PC)
+        created = self.request_subtree().get_json()
+        self.claim(ALICE, ALICE_PC, version=self.SUBTREE_PC)
+        self.store.jobs[0]["claimed_at"] = (datetime.now(timezone.utc) - timedelta(seconds=300)).isoformat()
+        self.assertEqual(self.get(f"/lookup/status?id={created['id']}", ALICE).get_json()["status"], "RUNNING")
+        self.store.jobs[0]["claimed_at"] = (datetime.now(timezone.utc) - timedelta(seconds=500)).isoformat()
+        self.assertEqual(self.get(f"/lookup/status?id={created['id']}", ALICE).get_json()["status"], "ERROR")
+
 if __name__ == "__main__":
     unittest.main()

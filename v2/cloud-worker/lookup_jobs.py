@@ -11,6 +11,8 @@ from urllib.parse import quote
 from flask import Blueprint, jsonify, request
 
 LOOKUP_MIN_COLLECTOR = "20261130"  # 이 버전 이상의 수집기만 찾기 작업을 처리한다(날짜 접두어 비교)
+SUBTREE_MIN_COLLECTOR = "20261213"  # 기준 회원 계보(kind='subtree')는 이 버전 이상만 처리한다
+SUBTREE_RUN_SECONDS = 420  # 기준 회원 계보는 계보 + 회원별 매출을 읽어 오래 걸린다
 LOOKUP_QUEUE_SECONDS = 120  # 이 시간 안에 아무 PC도 집어가지 않으면 실패로 본다
 LOOKUP_RUN_SECONDS = 240  # 집어간 뒤 이 시간 안에 끝나지 않으면 실패로 본다
 LOOKUP_OWN_PC_FIRST_SECONDS = 15  # 요청자 본인 PC가 켜져 있으면 처음 이 시간은 그 PC가 먼저 집는다
@@ -39,8 +41,12 @@ def create_lookup_blueprint(deps):
     is_online = deps["is_online"]
     wake = deps["wake"]
 
-    def capable(row):
-        return is_online(row) and str(row.get("collector_version") or "")[:8] >= LOOKUP_MIN_COLLECTOR
+    def capable(row, kind="member"):
+        minimum = SUBTREE_MIN_COLLECTOR if kind == "subtree" else LOOKUP_MIN_COLLECTOR
+        return is_online(row) and str(row.get("collector_version") or "")[:8] >= minimum
+
+    def run_limit(job):
+        return SUBTREE_RUN_SECONDS if job.get("kind") == "subtree" else LOOKUP_RUN_SECONDS
 
     def online_devices():
         return admin_request(
@@ -55,8 +61,15 @@ def create_lookup_blueprint(deps):
         try:
             user = user_from_request()
             body = request.get_json(silent=True) or {}
+            kind = "subtree" if body.get("kind") == "subtree" else "member"
             name = str(body.get("name", "")).strip()
-            if not name or len(name) > 30:
+            target_user_id = "".join(ch for ch in str(body.get("userId", "")) if ch.isdigit())
+            target_rank_cd = "".join(ch for ch in str(body.get("rankCd", "")) if ch.isdigit())[:3]
+            if kind == "subtree":
+                if not target_user_id or len(target_user_id) > 12:
+                    return jsonify(ok=False, message="기준 회원번호가 올바르지 않습니다."), 400
+                name = (name or target_user_id)[:30]
+            elif not name or len(name) > 30:
                 return jsonify(ok=False, message="찾을 이름을 1~30자로 입력하세요."), 400
             wanted = str(body.get("sourceAccountId", "")).strip()
             rows = admin_request(
@@ -69,19 +82,27 @@ def create_lookup_blueprint(deps):
             if wanted and wanted not in accounts:
                 return jsonify(ok=False, code="ACCOUNT_NOT_APPROVED",
                                message=f"NRC 계정 {wanted}은(는) 공유 PC 수집 승인 목록에 없습니다."), 400
-            if not any(capable(row) for row in online_devices()):
+            if not any(capable(row, kind) for row in online_devices()):
+                if kind == "subtree":
+                    return jsonify(ok=False, code="NO_SUBTREE_PC",
+                                   message="기준 회원 계보를 가져올 수 있는 수집 PC가 지금 켜져 있지 않습니다. "
+                                           "수집 PC의 NRC Sync를 최신 버전(20261213 이상)으로 업데이트하고 켜 둔 뒤 다시 시도하세요."), 409
                 return jsonify(ok=False, code="NO_LOOKUP_PC",
                                message="회원 찾기를 처리할 수 있는 수집 PC(최신 버전)가 지금 켜져 있지 않습니다."), 409
             active = admin_request(
                 f"nrc_lookup_jobs?owner_id=eq.{user['id']}&status=in.(QUEUED,RUNNING)&select=id,created_at"
             ) or []
-            live = [row for row in active if age_seconds(row["created_at"]) < LOOKUP_QUEUE_SECONDS + LOOKUP_RUN_SECONDS]
+            live = [row for row in active if age_seconds(row["created_at"]) < LOOKUP_QUEUE_SECONDS + SUBTREE_RUN_SECONDS]
             if len(live) >= LOOKUP_MAX_ACTIVE:
                 return jsonify(ok=False, message="진행 중인 찾기 요청이 너무 많습니다. 잠시 후 다시 시도하세요."), 429
-            created = admin_request("nrc_lookup_jobs", "POST", {
+            values = {
                 "owner_id": user["id"], "name": name, "source_account_id": wanted or accounts[0],
                 "pay_date": str(body.get("payDate", "")).strip() or None,
-            }, "return=representation") or []
+            }
+            if kind == "subtree":
+                # 기존 찾기 요청은 새 열 없이 넣어 SQL(20261213070000) 적용 전에도 그대로 동작하게 한다.
+                values.update(kind="subtree", target_user_id=target_user_id, target_rank_cd=target_rank_cd or None)
+            created = admin_request("nrc_lookup_jobs", "POST", values, "return=representation") or []
             wake()
             return jsonify(ok=True, id=created[0]["id"])
         except PermissionError as exc:
@@ -105,7 +126,7 @@ def create_lookup_blueprint(deps):
             timed_out = None
             if status == "QUEUED" and age_seconds(job["created_at"]) > LOOKUP_QUEUE_SECONDS:
                 timed_out = "수집 PC가 요청을 받아 가지 않았습니다. 켜져 있는 최신 버전 NRC Sync가 없을 수 있습니다."
-            elif status == "RUNNING" and age_seconds(job.get("claimed_at") or job["created_at"]) > LOOKUP_RUN_SECONDS:
+            elif status == "RUNNING" and age_seconds(job.get("claimed_at") or job["created_at"]) > run_limit(job):
                 timed_out = "수집 PC가 시간 안에 결과를 돌려주지 않았습니다."
             if timed_out:
                 admin_request(f"nrc_lookup_jobs?id=eq.{job_id}&status=eq.{status}", "PATCH",
@@ -132,16 +153,21 @@ def create_lookup_blueprint(deps):
             body = request.get_json(silent=True) or {}
             device_id = str(uuid.UUID(str(body.get("deviceId", ""))))
             owned_device(user["id"], device_id)
-            if str(body.get("collectorVersion") or "")[:8] < LOOKUP_MIN_COLLECTOR:
+            version = str(body.get("collectorVersion") or "")[:8]
+            if version < LOOKUP_MIN_COLLECTOR:
                 return jsonify(ok=True, job=None)
             cutoff = (datetime.now(timezone.utc) - timedelta(seconds=LOOKUP_QUEUE_SECONDS)).isoformat()
             queued = admin_request(
                 f"nrc_lookup_jobs?status=eq.QUEUED&created_at=gte.{quote(cutoff, safe='')}&select=*&order=created_at&limit=5"
             ) or []
             for job in queued:
+                kind = job.get("kind") or "member"
+                # 기준 회원 계보는 새 수집기만 처리한다(옛 수집기는 이름 찾기로 잘못 실행한다).
+                if kind == "subtree" and version < SUBTREE_MIN_COLLECTOR:
+                    continue
                 # 요청자 본인 PC가 켜져 있으면 처음 몇 초는 그 PC에 양보한다.
                 if job["owner_id"] != user["id"] and age_seconds(job["created_at"]) < LOOKUP_OWN_PC_FIRST_SECONDS:
-                    if any(row["owner_id"] == job["owner_id"] and capable(row) for row in online_devices()):
+                    if any(row["owner_id"] == job["owner_id"] and capable(row, kind) for row in online_devices()):
                         continue
                 # 조건부 갱신: 동시에 여러 PC가 집어도 한 곳만 성공한다.
                 taken = admin_request(
@@ -157,8 +183,11 @@ def create_lookup_blueprint(deps):
                                   {"status": "ERROR", "error": f"공유 수집 승인정보 확인 실패: {exc}"[:500],
                                    "completed_at": now_iso()}, "return=minimal")
                     continue
-                return jsonify(ok=True, job={"id": job["id"], "name": job["name"], "payDate": job.get("pay_date"),
-                                             "sourceAccountId": job["source_account_id"], "credentials": credentials})
+                payload = {"id": job["id"], "name": job["name"], "payDate": job.get("pay_date"),
+                           "sourceAccountId": job["source_account_id"], "credentials": credentials}
+                if kind == "subtree":
+                    payload.update(kind="subtree", userId=job.get("target_user_id"), rankCd=job.get("target_rank_cd"))
+                return jsonify(ok=True, job=payload)
             return jsonify(ok=True, job=None)
         except PermissionError as exc:
             return jsonify(ok=False, message=str(exc)), auth_status(exc)

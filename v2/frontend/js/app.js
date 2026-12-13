@@ -19,7 +19,7 @@ import { educationPage, educationGo, eduSubHtml } from "./education.js?v=2026112
 import { closingPage, commissionPage } from "./finance.js?v=20261212-9";
 import { performancePage } from "./performance.js?v=20261128-1";
 import { manualClosePage } from "./manual-close.js?v=20261130-3";
-import { customTreePage } from "./custom-tree.js?v=20261128-1";
+import { customTreePage } from "./custom-tree.js?v=20261213-3";
 import { closingLabPage } from "./closing-lab.js?v=20261130-3";
 import { recordsPage } from "./records.js?v=20261213-2";
 import { scheduleTimeNote, missingRecordSchedules, scheduleKind } from "./schedule-hint.js?v=20261212-5";
@@ -531,7 +531,7 @@ async function show(page, options) {
   if (page === "checklist") return checklistPage($("content"), me);
   if (page === "education") return educationPage($("content"), me);
   if (page === "organization") return organizationDashboard();
-  if (page === "mytree") return customTreePage($("content"), me);
+  if (page === "mytree") return customTreePage($("content"), me, { lookupMember: lookupMemberOnPc, fetchSubtree: fetchSubtreeOnPc });
   if (page === "records") return recordsPage($("content"), me, { lookupMember: lookupMemberOnPc, recordTools, openCollection: collection });
   if (page === "performance") {
     $("content").innerHTML =
@@ -1387,6 +1387,19 @@ async function lookupMemberOnPc(name, sourceAccountId = "", onProgress = () => {
     status: (id) => cloudApi(`/lookup/status?id=${encodeURIComponent(id)}`),
     fallback: () => lookupMemberLocal(name, sourceAccountId),
     onProgress,
+  });
+}
+// 내 계보도 "10단계 밖 하위 보기": 산하 회원 한 명을 기준으로 NRC 계보(10단계)와 매출을 서버 대기열(kind='subtree')로
+// 가져온다. 수집기 20261213 이상만 처리하며, 이 PC 직접 호출로 되돌아가지 않는다(옛 NRC Sync에는 기능이 없다).
+async function fetchSubtreeOnPc(member, sourceAccountId = "", onProgress = () => {}) {
+  return runQueuedLookup({
+    request: () => cloudApi("/lookup/request", {
+      method: "POST",
+      body: JSON.stringify({ kind: "subtree", userId: member.userId, rankCd: member.rankCd || "", name: member.userName || "", sourceAccountId }),
+    }),
+    status: (id) => cloudApi(`/lookup/status?id=${encodeURIComponent(id)}`),
+    onProgress,
+    maxMs: 600000,
   });
 }
 // 이 PC의 NRC Sync가 이름으로 내 산하 회원을 NRC에서 찾는다(10단계 밖 포함). 앱 로그인 토큰으로 호출자를 확인하고,

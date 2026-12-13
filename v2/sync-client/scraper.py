@@ -924,6 +924,106 @@ def lookup_member_sales(page, name, pay_date=None, max_rows=20):
     return {'name': (name or '').strip(), 'payDate': found['payDate'], 'total': found['total'], 'members': members}
 
 
+def _subtree_root_first(rows, user_id):
+    """기준 회원을 맨 앞에 두고, 기준 회원이 응답에 없으면 None(다른 사람 기준으로 응답한 경우)."""
+    user_id = str(user_id)
+    root = next((row for row in rows if str(row.get('userId')) == user_id), None)
+    if not root:
+        return None
+    return [root] + [row for row in rows if row is not root]
+
+
+def scrape_subtree(page, user_id, rank_cd, user_name="", depth=10, timeout=30000):
+    """계보도 화면에서 다른 회원(내 산하)을 기준으로 depth단계 계보를 가져온다 → rstLst.
+
+    NRC 계보도의 회원검색 팝업은 선택한 회원을 숨은 칸 schUserId/schRankCd/schUserName에 넣고
+    goSearch()로 osRankBoxFamTreeData.json을 부른다. 같은 칸을 직접 채우고 goSearch()를 불러
+    그 응답을 그대로 읽는다(보내는 값 이름을 추측하지 않는다). 화면 방식이 실패하면 같은 칸 이름으로
+    JSON을 직접 부른다. 응답에 기준 회원이 없으면 오류.
+    """
+    user_id = re.sub(r'\D', '', str(user_id))
+    if not user_id:
+        raise ValueError("기준 회원번호가 올바르지 않습니다.")
+    rank_cd = re.sub(r'\D', '', str(rank_cd or '')) or '25'
+    open_page(page, "/myofficePlus/os/2/member/osRankBoxFamTree")
+    pay_date = page.evaluate('() => { var el = document.querySelector("#payDate"); return el ? el.value : ""; }') \
+        or datetime.now().strftime("%Y%m%d")
+
+    rows = []
+    try:
+        with page.expect_response(lambda r: 'osRankBoxFamTreeData.json' in r.url, timeout=timeout) as info:
+            page.evaluate(
+                """({userId, rankCd, name, depth}) => {
+                    const set = (id, v) => {
+                        const el = document.getElementById(id) || document.querySelector(`[name="${id}"]`);
+                        if (el) { el.removeAttribute('readonly'); el.value = v; }
+                    };
+                    set('schUserId', userId); set('schRankCd', rankCd); set('schUserName', name);
+                    set('schFlg', 'F'); set('schDepth', String(depth));
+                    goSearch();
+                }""",
+                {"userId": user_id, "rankCd": rank_cd, "name": user_name or "", "depth": int(depth)},
+            )
+        rows = _subtree_root_first(_parse_genealogy_from_json(info.value.json()), user_id) or []
+    except Exception as exc:
+        print(f"  기준 회원 계보(화면 검색) 실패: {exc}")
+
+    if not rows:
+        data = _post_json(page, "/myofficePlus/os/member/osRankBoxFamTreeData.json", {
+            "searchDepth": str(depth), "payDate": pay_date, "schGubun": "1",
+            "schUserId": user_id, "schRankCd": rank_cd, "schUserName": user_name or "", "schFlg": "F",
+        })
+        rows = _subtree_root_first(_parse_genealogy_from_json(data), user_id) or []
+    if not rows:
+        raise RuntimeError("NRC 계보도가 이 회원을 기준으로 응답하지 않았습니다.")
+    return rows, pay_date
+
+
+def subtree_member_sales(page, rows, limit=200, budget_seconds=150):
+    """기준 계보 회원들의 매출(대·소실적·본인NV·회선)을 위 단계부터 차례로 읽는다.
+
+    시간·인원 한도 안에서만 읽고, 못 읽은 사람은 값 없이 둔다(박스에는 이름만 나온다).
+    """
+    open_page(page, "/myofficePlus/os/2/member/osFolderTree")
+    ctx = read_search_context(page)
+    if not ctx.get('myUserId'):
+        print("  ⚠ 하위마감매출 현황에서 내 회원번호를 읽지 못해 매출은 건너뜁니다.")
+        return []
+    ctx['payDate'] = ctx.get('payDate') or datetime.now().strftime("%Y%m%d")
+    started = time.time()
+    members = []
+    for row in sorted(rows, key=lambda r: int(r.get('lv') or 0))[:limit]:
+        if time.time() - started > budget_seconds:
+            break
+        rank_cd = RANK_NAME_TO_CD.get(row.get('rankName') or '회원', '25')
+        try:
+            sales = fetch_member_sales(page, ctx, row['userId'], rank_cd, row.get('userName', ''))
+            sales.pop('userName', None)
+            sales.pop('memberNo', None)
+            members.append({'userId': row['userId'], 'dormant': False, 'status': '1', **sales})
+        except Exception as exc:
+            print(f"    ⚠ {row['userId']} 매출 조회 실패: {exc}")
+    return members
+
+
+@collection_activity
+def run_subtree_lookup(user_id, rank_cd, user_name, login_id, password, depth=10):
+    """NRC에 로그인해 산하 회원 한 명을 기준으로 계보(10단계)와 매출을 가져온다. 저장·업로드는 하지 않는다."""
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        page = browser.new_page()
+        try:
+            login(page, login_id, password)
+            rows, pay_date = scrape_subtree(page, user_id, rank_cd, user_name, depth)
+            print(f"🌳 기준 회원 {user_id} 계보 {len(rows)}명")
+            members = subtree_member_sales(page, rows)
+            return {'kind': 'subtree', 'rootId': str(rows[0]['userId']), 'rootName': rows[0].get('userName', ''),
+                    'payDate': pay_date, 'depth': int(depth), 'rstLst': rows, 'members': members,
+                    'salesCount': len(members), 'total': len(rows)}
+        finally:
+            browser.close()
+
+
 @collection_activity
 def run_member_lookup(name, login_id, password, pay_date=None):
     """NRC에 로그인해 이름으로 산하 회원을 찾고 매출 데이터를 돌려준다. 저장·업로드는 하지 않는다."""
