@@ -21,7 +21,7 @@ import { performancePage } from "./performance.js?v=20261128-1";
 import { manualClosePage } from "./manual-close.js?v=20261130-3";
 import { customTreePage } from "./custom-tree.js?v=20261128-1";
 import { closingLabPage } from "./closing-lab.js?v=20261130-3";
-import { recordsPage } from "./records.js?v=20261212-4";
+import { recordsPage } from "./records.js?v=20261213-1";
 import { scheduleTimeNote, missingRecordSchedules, scheduleKind } from "./schedule-hint.js?v=20261212-5";
 import { teamPage } from "./team.js?v=20261101-10";
 import { localDate, monthRange } from "./date.js?v=20260829-25";
@@ -532,7 +532,7 @@ async function show(page, options) {
   if (page === "education") return educationPage($("content"), me);
   if (page === "organization") return organizationDashboard();
   if (page === "mytree") return customTreePage($("content"), me);
-  if (page === "records") return recordsPage($("content"), me, { lookupMember: lookupMemberOnPc });
+  if (page === "records") return recordsPage($("content"), me, { lookupMember: lookupMemberOnPc, firstRecord: setupFirstRecord, openCollection: collection });
   if (page === "performance") {
     $("content").innerHTML =
       '<div class="view-tabs perf-subtabs"><button class="active" data-ptab="close" type="button">마감 계산</button><button data-ptab="lab" type="button">추천·제외</button><button data-ptab="sum" type="button">목표합 추천</button></div><div id="perfClose"><div id="mcHost"></div><details class="card" id="oldCalc" style="margin:8px 0"><summary><b>자동 추천 계산기 (기존 방식)</b></summary><div id="oldCalcHost"></div></details></div><div id="perfLab" hidden></div><div id="perfSum" hidden></div>';
@@ -2074,6 +2074,80 @@ async function addSchedule(e) {
     error.textContent = friendlyError(err);
   }
 }
+// 기록용 기본 예약(매일 22:00, 마감 다음 날 00:10, 09:00 본사 확인) 중 없는 것만 만든다. 오류 객체 또는 null을 돌려준다.
+async function insertRecordSchedules(existing, accountId) {
+  const missing = missingRecordSchedules(existing, accountId);
+  if (!missing.length) return null;
+  const pausedClosing = existing.some(row =>
+    row.source_account_id === accountId && scheduleKind(row) === "closing" && !row.enabled);
+  const { error } = await supabase.from("nrc_sync_schedules").insert(
+    missing.map((spec) => ({
+      owner_id: me.id,
+      label: spec.label,
+      source_account_id: accountId,
+      run_time: spec.run_time,
+      timezone: "Asia/Seoul",
+      frequency: spec.frequency,
+      verify_previous_week: spec.kind === "review",
+      enabled: spec.kind !== "review" || !pausedClosing,
+      weekday: spec.weekday,
+      month_days: spec.month_days,
+    })),
+  );
+  return error || null;
+}
+
+// 기록 탭이 비어 있을 때의 기본 세팅: 승인된 계정마다 기록용 예약을 만들고, 이미 수집한 값이 있으면 그 값으로,
+// 없으면 지금 수집해서 최초 기록을 만든다(RUN 20261213 initial_records). onStatus로 진행 문구를 알린다.
+async function setupFirstRecord(onStatus = () => {}) {
+  onStatus("승인된 NRC 계정을 확인하는 중...");
+  const cloud = await cloudApi("/credentials").catch(() => null);
+  const accounts = [...new Set((cloud?.credentials || []).map((item) => item.source_account_id).filter(Boolean))];
+  if (!accounts.length) return { status: "no-account" };
+
+  onStatus("매일 기록되도록 기본 예약을 확인하는 중...");
+  const { data: schedules, error: readError } = await supabase
+    .from("nrc_sync_schedules")
+    .select("source_account_id,run_time,enabled,frequency,month_days,verify_previous_week")
+    .eq("owner_id", me.id);
+  if (readError) throw readError;
+  for (const account of accounts) {
+    const saveError = await insertRecordSchedules(schedules || [], account);
+    if (saveError) throw saveError;
+  }
+
+  const capture = async (account) => {
+    const { data, error } = await supabase.rpc("request_initial_nrc_metrics", { p_account: account });
+    if (error) {
+      if (error.code === "PGRST202" || /request_initial_nrc_metrics/.test(error.message || "")) return -1;
+      throw error;
+    }
+    return Number(data || 0);
+  };
+
+  let created = 0;
+  for (const account of accounts) {
+    const fromExisting = await capture(account);
+    if (fromExisting < 0) return { status: "db-old" };
+    if (fromExisting > 0) {
+      created += fromExisting;
+      continue;
+    }
+    const { data: running } = await supabase
+      .from("nrc_sync_jobs")
+      .select("id")
+      .eq("owner_id", me.id)
+      .eq("source_account_id", account)
+      .in("status", ["QUEUED", "CLAIMED", "RUNNING"])
+      .order("requested_at", { ascending: false })
+      .limit(1);
+    onStatus(`${account} 계정의 첫 기록을 받는 중... (승인 PC가 수집합니다)`);
+    const job = running?.[0] || await enqueueCollection(account);
+    await waitForCollectionJob(job.id, (message) => onStatus(`${account}: ${message}`));
+    created += Math.max(0, await capture(account));
+  }
+  return { status: created ? "created" : "empty" };
+}
 async function addDefaultSchedules() {
   const error = $("scheduleError");
   error.textContent = "";
@@ -2094,22 +2168,7 @@ async function addDefaultSchedules() {
       error.textContent = "기록용 예약이 이미 모두 있습니다.";
       return;
     }
-    const pausedClosing = (data || []).some(row =>
-      row.source_account_id === accountId && scheduleKind(row) === "closing" && !row.enabled);
-    const { error: saveError } = await supabase.from("nrc_sync_schedules").insert(
-      missing.map((spec) => ({
-        owner_id: me.id,
-        label: spec.label,
-        source_account_id: accountId,
-        run_time: spec.run_time,
-        timezone: "Asia/Seoul",
-        frequency: spec.frequency,
-        verify_previous_week: spec.kind === "review",
-        enabled: spec.kind !== "review" || !pausedClosing,
-        weekday: spec.weekday,
-        month_days: spec.month_days,
-      })),
-    );
+    const saveError = await insertRecordSchedules(data || [], accountId);
     if (saveError) throw saveError;
     await loadSchedules();
   } catch (err) {

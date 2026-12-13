@@ -186,12 +186,56 @@ export async function recordsPage(root, me, tools = {}) {
     else $("rcError").textContent = direction < 0 ? "더 이전 기록이 없습니다." : "더 최근 기록이 없습니다.";
   };
 
+  // 기록이 하나도 없을 때(신규 가입): 기본 예약을 만들고 지금 수집해서 최초 기록을 만든 뒤 표를 다시 그린다.
+  // 수집 요청이 반복되지 않도록 자동 시작은 브라우저 세션당 한 번이고, 그다음은 버튼으로 다시 시도한다.
+  const FIRST_KEY = `nrc.records.firstRecord.${me.id}`;
+  const firstRecordSetup = () => {
+    $("rcInfo").textContent = "아직 기록이 없어 첫 기록을 준비합니다. 지금 한 번 수집하면 바로 표가 보이고, 이후에는 매일 저녁 자동으로 기록됩니다.";
+    $("rcBody").innerHTML = '<div class="connection-status" id="rcFirstStatus">준비 중...</div><div class="error" id="rcFirstError"></div><div class="rc-controls"><button class="primary" id="rcFirstRun" type="button" hidden>첫 기록 받기</button><button class="secondary" id="rcFirstSettings" type="button" hidden>설정 &gt; 수집으로 가기</button></div>';
+    const button = $("rcFirstRun");
+    const here = () => document.getElementById("rcFirstStatus");
+    const status = (text) => { if (here()) $("rcFirstStatus").textContent = text; };
+    $("rcFirstSettings").onclick = () => tools.openCollection?.();
+    const run = async () => {
+      try { sessionStorage.setItem(FIRST_KEY, "1"); } catch {}
+      button.hidden = true;
+      $("rcFirstError").textContent = "";
+      try {
+        const result = await tools.firstRecord(status);
+        if (!here()) return;
+        if (result.status === "created") return recordsPage(root, me, tools);
+        if (result.status === "no-account") {
+          status("NRC 계정 승인이 아직 없습니다. 설정 > 수집에서 NRC 아이디를 '공유 PC 수집 승인'으로 저장하면 첫 기록을 바로 받고 매일 기록 예약도 자동으로 만들어집니다.");
+          $("rcFirstSettings").hidden = false;
+        } else if (result.status === "db-old") {
+          status("수집 예약은 준비됐습니다. 서버 업데이트 전이라 첫 기록은 오늘 저녁 수집 뒤 내일 아침에 생깁니다.");
+        } else {
+          status("수집은 끝났지만 기록할 사람 정보가 없습니다. 잠시 뒤 다시 시도해 주세요.");
+          button.hidden = false;
+        }
+      } catch (error) {
+        if (!here()) return;
+        if (error?.isPending) status(`${error.message} 수집이 끝나면 이 탭을 다시 열어 주세요.`);
+        else $("rcFirstError").textContent = `첫 기록을 받지 못했습니다: ${error?.message || error}`;
+        button.hidden = false;
+      }
+    };
+    button.onclick = run;
+    let started = false;
+    try { started = sessionStorage.getItem(FIRST_KEY) === "1"; } catch {}
+    if (started) {
+      status("아직 첫 기록이 없습니다. 아래 버튼을 누르면 지금 수집해서 첫 기록을 만듭니다.");
+      button.hidden = false;
+    } else run();
+  };
+
   try {
     const probe = await supabase.from("nrc_daily_metrics").select("record_kind").limit(1);
     state.noKind = Boolean(probe.error);
     const recent = await latest("");
     if (!recent.length) {
-      $("rcInfo").textContent = "아직 저장된 기록이 없습니다. 자동수집 예약이 돌고 자정이 지나면 첫 기록이 쌓입니다.";
+      if (tools.firstRecord) firstRecordSetup();
+      else $("rcInfo").textContent = "아직 저장된 기록이 없습니다. 자동수집 예약이 돌고 자정이 지나면 첫 기록이 쌓입니다.";
       return;
     }
     const accounts = [...new Set(recent.map((row) => row.source_account_id))].sort();

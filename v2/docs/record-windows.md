@@ -33,3 +33,13 @@
 npm test --prefix v2/frontend
 python -m unittest discover -s v2/cloud-worker/tests -v
 ```
+
+## 최초 기록 (2026-12-13, `migrations/20261213040000_initial_records.sql`)
+
+신규 가입자는 저녁 수집 → 다음 날 06:30 공식 기록까지 기록 탭이 비어 있었다. 이를 없애려고 계정에 공식 일반 기록이 하나도 없을 때만 **최초 기록**을 바로 만든다.
+
+- `nrc_daily_metrics.is_initial` 열을 더한다. 최초 기록은 `record_kind='daily'`, `is_initial=true`이고, 가장 최근 통합 수집의 **수집한 날짜(한국시간)** 칸에 들어간다. 시간대 규칙(18~24시)은 따지지 않는다.
+- 통합 수집이 저장될 때 트리거(`nrc_snapshot_initial_record`)가, 화면에서는 `request_initial_nrc_metrics(p_account)`(로그인 사용자 본인만)가 `capture_initial_nrc_metrics`를 부른다. 같은 날 다시 수집하면 최초 기록을 최신 값으로 바꾸고, 공식 기록이 하나라도 생기면 더 만들지 않는다.
+- `capture_daily_nrc_metrics`는 그날 시간대 수집이 있으면 최초 기록을 지우고 공식 기록으로 바꾼다. 시간대 수집이 없으면 최초 기록이 남는다.
+- 기록 탭이 비어 있으면(`records.js`의 `firstRecordSetup`, `app.js`의 `setupFirstRecord`) 승인된 계정마다 기록용 기본 예약(22:00 / 마감 다음 날 00:10 / 09:00 확인)을 없는 것만 만들고, 이미 수집한 값이 있으면 그 값으로, 없으면 지금 수집 요청을 넣어 최초 기록을 만든 뒤 표를 다시 그린다. 자동 시작은 브라우저 세션당 한 번이고 그다음은 "첫 기록 받기" 버튼이다. SQL 적용 전이면 예약만 만들고 "내일 아침에 생깁니다"로 안내한다.
+- 로컬 Postgres 16으로 시나리오를 확인했다: 첫 수집 → 최초 기록, 재수집 → 갱신, 저녁 수집 + 공식 기록 → 교체(`is_initial=false`), 공식 기록 뒤 수집 → 최초 기록 안 만듦, 저녁 수집 없는 계정 → 최초 기록 유지, `anon` 호출 거부, 마이그레이션 재실행 안전.
