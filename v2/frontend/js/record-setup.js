@@ -5,6 +5,7 @@
 
 const safe = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const ACCOUNT_KEY = "nrc.records.setupAccount";
+const HIDDEN_KEY = "nrc.records.setupHidden"; // 숨기기: 제목 줄(마지막 수집·[기록 받기]·[펼치기])만 남긴다.
 
 function stamp(iso) {
   if (!iso) return "없음";
@@ -17,9 +18,23 @@ function stamp(iso) {
 }
 
 export async function recordSetupCard(host, tools, { onDone, openCollection } = {}) {
-  host.innerHTML = '<div class="section-head"><div><h2>기록 설정</h2><p class="help">[기록 받기]를 누르면 지금 수집해서 오늘 값을 바로 보여 주고, 빠진 자동 기록 예약(매일 22:00 · 마감 다음 날 00:10 · 09:00 본사 확인)도 함께 만듭니다.</p></div></div><div id="rsBody"><p class="help">승인된 NRC 계정을 확인하는 중...</p></div>';
+  let hidden = false;
+  try { hidden = localStorage.getItem(HIDDEN_KEY) === "1"; } catch {}
+  host.innerHTML = '<div class="rs-head"><h2>기록 설정 <small class="help" id="rsMini"></small></h2><div class="rs-actions" id="rsActions"></div><button class="secondary compact" id="rsToggle" type="button"></button></div><div id="rsMore"><p class="help" style="margin:4px 0 8px">[기록 받기]를 누르면 지금 수집해서 오늘 값을 바로 보여 주고, 빠진 자동 기록 예약(매일 22:00 · 마감 다음 날 00:10 · 09:00 본사 확인)도 함께 만듭니다.</p><div id="rsBody"><p class="help">승인된 NRC 계정을 확인하는 중...</p></div></div>';
   const live = () => host.isConnected;
   const body = host.querySelector("#rsBody");
+  const toggle = host.querySelector("#rsToggle");
+  const applyHidden = () => {
+    host.querySelector("#rsMore").hidden = hidden;
+    host.classList.toggle("rs-folded", hidden);
+    toggle.textContent = hidden ? "펼치기" : "숨기기";
+  };
+  toggle.onclick = () => {
+    hidden = !hidden;
+    try { localStorage.setItem(HIDDEN_KEY, hidden ? "1" : "0"); } catch {}
+    applyHidden();
+  };
+  applyHidden();
 
   let accounts = [];
   try {
@@ -30,6 +45,8 @@ export async function recordSetupCard(host, tools, { onDone, openCollection } = 
   }
   if (!live()) return;
   if (!accounts.length) {
+    hidden = false; // 계정이 없으면 안내가 보여야 하므로 숨기지 않는다.
+    applyHidden();
     body.innerHTML = '<p class="help">기록할 NRC 계정이 아직 없습니다. 설정 &gt; 수집에서 NRC 아이디를 "공유 PC 수집 승인"으로 저장하면 여기서 바로 기록을 받을 수 있습니다.</p><button class="secondary compact" id="rsGoSettings" type="button">설정 &gt; 수집으로 가기</button>';
     host.querySelector("#rsGoSettings").onclick = () => openCollection?.();
     return;
@@ -38,7 +55,9 @@ export async function recordSetupCard(host, tools, { onDone, openCollection } = 
   let saved = "";
   try { saved = localStorage.getItem(ACCOUNT_KEY) || ""; } catch {}
   const first = accounts.includes(saved) ? saved : accounts[0];
-  body.innerHTML = `<div class="rc-controls"><label>NRC 계정<select id="rsAccount">${accounts.map((a) => `<option value="${safe(a)}"${a === first ? " selected" : ""}>${safe(a)}</option>`).join("")}</select></label><button class="primary" id="rsRun" type="button">기록 받기</button></div><p class="help" id="rsSchedule">예약 확인 중...</p><p class="help" id="rsLast"></p><div class="connection-status" id="rsStatus" hidden></div><div class="error" id="rsError"></div>`;
+  body.innerHTML = `<div class="rc-controls"><label>NRC 계정<select id="rsAccount">${accounts.map((a) => `<option value="${safe(a)}"${a === first ? " selected" : ""}>${safe(a)}</option>`).join("")}</select></label></div><p class="help" id="rsSchedule">예약 확인 중...</p><p class="help" id="rsLast"></p>`;
+  host.insertAdjacentHTML("beforeend", '<div class="connection-status" id="rsStatus" hidden></div><div class="error" id="rsError"></div>');
+  host.querySelector("#rsActions").innerHTML = '<button class="primary compact" id="rsRun" type="button">기록 받기</button>';
   const el = (id) => host.querySelector(`#${id}`);
   const select = el("rsAccount");
   const button = el("rsRun");
@@ -53,6 +72,7 @@ export async function recordSetupCard(host, tools, { onDone, openCollection } = 
         ? `자동 기록 예약 중 <b>${missing.map((spec) => safe(spec.label)).join(", ")}</b>이(가) 없습니다. [기록 받기]를 누르면 함께 만듭니다. <button class="secondary compact" id="rsMake" type="button">예약만 만들기</button>`
         : "자동 기록 예약: 매일 22:00 · 마감 다음 날 00:10 · 09:00 본사 확인 모두 있음";
       el("rsLast").textContent = `마지막 수집: ${stamp(last)}`;
+      el("rsMini").textContent = `· ${accounts.length > 1 ? `${account} · ` : ""}마지막 수집 ${stamp(last)}${missing.length ? " · 예약 빠짐" : ""}`;
       const make = el("rsMake");
       if (make) make.onclick = async () => {
         make.disabled = true;
