@@ -42,6 +42,8 @@ export async function closingLabPage(root, me, options = {}) {
   let personOnly = false;
   let clickMode = "exclude";
   let goalPlaced = {}; // 박스 → 소실적 목표로 아래 라인에 넣은 매출(코드별 NV)
+  let boxMajGoals = {}; // 박스별 대실적 목표(만 단위). 소실적 목표를 넣은 박스에서만 쓴다.
+  let goalPlacedMaj = {}; // 박스 → 대실적 목표로 큰 쪽 라인에 넣은 매출(코드별 NV)
   let boxGoals = {}; // 박스별 소실적 목표(만 단위). 넣으면 그 박스 매출(NV)을 목표에 맞게 자동 계산한다.
   let targetsBy = {}; // 맨 위 박스 → { major, minor, total } 목표(만 단위)
   let recBy = {}; // 맨 위 박스 → { html, apply } 추천 결과
@@ -61,6 +63,8 @@ export async function closingLabPage(root, me, options = {}) {
     targetsBy = {};
     boxGoals = {};
     goalPlaced = {};
+    boxMajGoals = {};
+    goalPlacedMaj = {};
     appliedBy = {};
     depth = 10;
     try {
@@ -74,6 +78,8 @@ export async function closingLabPage(root, me, options = {}) {
         appliedBy = { ...(saved.appliedBy || {}) };
         boxGoals = { ...(saved.boxGoals || {}) };
         goalPlaced = { ...(saved.goalPlaced || {}) };
+        boxMajGoals = { ...(saved.boxMajGoals || {}) };
+        goalPlacedMaj = { ...(saved.goalPlacedMaj || {}) };
         target = { major: Number(saved.target?.major ?? 150), minor: Number(saved.target?.minor ?? 150), total: Number(saved.target?.total ?? 300) };
         personOnly = Boolean(saved.personOnly);
         clickMode = saved.clickMode === "lit" ? "lit" : "exclude";
@@ -97,7 +103,7 @@ export async function closingLabPage(root, me, options = {}) {
     try {
       localStorage.setItem(
         storeKey(),
-        JSON.stringify({ sales, lit: [...lit], excl: [...excl], rids, targetsBy, boxGoals, goalPlaced, appliedBy, depth, target, personOnly, clickMode }),
+        JSON.stringify({ sales, lit: [...lit], excl: [...excl], rids, targetsBy, boxGoals, goalPlaced, boxMajGoals, goalPlacedMaj, appliedBy, depth, target, personOnly, clickMode }),
       );
       localStorage.setItem(
         prefKey(),
@@ -147,32 +153,89 @@ export async function closingLabPage(root, me, options = {}) {
     return { lines, own, sums, major: Math.max(...sums), minor: Math.min(...sums), minorLine: sums[0] < sums[1] ? 0 : 1 };
   };
 
-  // 이 박스의 소실적(작은 쪽 서브 라인)을 목표(만)까지 올리도록, 그 라인 아래 코드들에 매출을 나눠 넣는다(본인 매출 칸이 아님).
-  // 이전에 목표로 넣은 몫은 먼저 빼고 다시 계산한다. 반환: 안내 문구(없으면 "").
-  const applyGoal = (id, man) => {
-    (goalPlaced[id] || []).forEach(({ id: c, nv }) => {
-      const after = Math.max(0, Number(sales[c] || 0) - nv);
-      if (after > 0) sales[c] = after;
-      else delete sales[c];
+  // 박스의 소실적 목표(와 대실적 목표)를 채우도록 아래 라인 코드들에 매출을 나눠 넣는다(본인 매출 칸이 아님).
+  // 소실적 = 작은 쪽 서브 + 본인. 작은 쪽을 올리다가 반대쪽이 더 작아지면(소실적이 바뀌면) 그쪽도 이어서 채운다.
+  // 이전에 목표로 넣은 몫은 먼저 빼고 처음부터 다시 계산한다. 반환: 안내 문구(없으면 "").
+  const undoGoals = (id) => {
+    [goalPlaced, goalPlacedMaj].forEach((store) => {
+      (store[id] || []).forEach(({ id: c, nv }) => {
+        const after = Math.max(0, Number(sales[c] || 0) - nv);
+        if (after > 0) sales[c] = after;
+        else delete sales[c];
+      });
+      delete store[id];
     });
-    delete goalPlaced[id];
-    if (!(man > 0)) return "";
-    const k = kids(id),
-      state = calc(id, sales),
-      line = state.minorLine;
-    if (!k[line]) return "소실적 쪽에 서브 박스가 없어 목표를 넣을 수 없습니다.";
-    const deficit = Math.max(0, man * 10000 - state.sums[line]);
-    if (deficit <= 0) return "이미 목표를 채웠습니다.";
-    const plan = planSelectiveSplit(model, persons, { lineRootId: k[line], deficitNv: deficit, salesNv: sales, takeable, personOnly });
-    if (!plan) return "소실적 라인 아래에 매출을 넣을 수 있는 코드(제외하지 않은 코드)가 없습니다.";
+  };
+  const placeOnLine = (id, line, deficit, store) => {
+    const plan = planSelectiveSplit(model, persons, { lineRootId: kids(id)[line], deficitNv: deficit, salesNv: sales, takeable, personOnly });
+    if (!plan) return null;
     const placed = [];
     plan.placed.forEach((units, code) => {
       const nv = units * UNIT_NV;
       sales[code] = Number(sales[code] || 0) + nv;
       placed.push({ id: code, nv });
     });
-    goalPlaced[id] = placed;
-    return `${nameOf(id)} 소실적 목표 ${man}만: 아래 라인에 ${fmt(placed.reduce((sum, item) => sum + item.nv, 0))} NV(약 ${fmt(plan.totalWon)}원)를 나눠 넣었습니다.`;
+    store[id] = (store[id] || []).concat(placed);
+    return plan;
+  };
+  const sumNv = (list) => (list || []).reduce((sum, item) => sum + item.nv, 0);
+  const applyGoals = (id) => {
+    undoGoals(id);
+    const minMan = Number(boxGoals[id] || 0);
+    const majMan = Number(boxMajGoals[id] || 0);
+    if (!(minMan > 0) && !(majMan > 0)) return "";
+    const k = kids(id);
+    const msgs = [];
+    if (minMan > 0) {
+      let rounds = 0;
+      let blocked = "";
+      for (let round = 0; round < 4; round++) {
+        const state = calc(id, sales);
+        const line = state.minorLine;
+        if (!k[line]) {
+          blocked = "소실적 쪽에 서브 박스가 없어 목표를 넣을 수 없습니다.";
+          break;
+        }
+        const deficit = Math.max(0, minMan * 10000 - state.sums[line]);
+        if (deficit <= 0) break;
+        if (!placeOnLine(id, line, deficit, goalPlaced)) {
+          blocked = "소실적 라인 아래에 매출을 넣을 수 있는 코드(제외하지 않은 코드)가 없습니다.";
+          break;
+        }
+        rounds += 1;
+      }
+      const placedNv = sumNv(goalPlaced[id]);
+      if (blocked) msgs.push(blocked);
+      else if (!rounds) msgs.push("소실적은 이미 목표를 채웠습니다.");
+      else
+        msgs.push(
+          `${nameOf(id)} 소실적 목표 ${minMan}만: 아래 라인에 ${fmt(placedNv)} NV(약 ${fmt(Math.ceil(placedNv / UNIT_NV) * 1000)}원)를 나눠 넣었습니다.` +
+            (rounds > 1 ? " 한쪽을 올리자 반대쪽이 작은 쪽(소실적)이 되어, 그쪽도 이어서 채웠습니다." : ""),
+        );
+    }
+    if (majMan > 0) {
+      const state = calc(id, sales);
+      const line = 1 - state.minorLine;
+      const deficit = Math.max(0, majMan * 10000 - state.sums[line]);
+      if (!k[line]) msgs.push("대실적 쪽에 서브 박스가 없어 대실적 목표를 넣을 수 없습니다.");
+      else if (deficit <= 0) msgs.push("대실적은 이미 목표를 채웠습니다.");
+      else if (!placeOnLine(id, line, deficit, goalPlacedMaj)) msgs.push("대실적 라인 아래에 매출을 넣을 수 있는 코드(제외하지 않은 코드)가 없습니다.");
+      else {
+        const nv = sumNv(goalPlacedMaj[id]);
+        msgs.push(`${nameOf(id)} 대실적 목표 ${majMan}만: 큰 쪽 라인에 ${fmt(nv)} NV(약 ${fmt(Math.ceil(nv / UNIT_NV) * 1000)}원)를 나눠 넣었습니다.`);
+      }
+    }
+    return msgs.join("<br>");
+  };
+  // 소실적 목표를 넣은 박스에는 지금 소실적·대실적 상태와 "대실적 목표" 칸을 보여 준다.
+  const goalStatus = (id, now) => {
+    const minMan = Number(boxGoals[id] || 0);
+    if (!(minMan > 0)) return "";
+    const majMan = Number(boxMajGoals[id] || 0);
+    const mark = (ok) => (ok ? "✅" : "⚠");
+    const minorOk = now.minor >= minMan * 10000;
+    const majorLine = `<small class="cl-goalstat">대실적 ${fmt(now.major)}${majMan > 0 ? ` / ${majMan}만 ${mark(now.major >= majMan * 10000)}` : ""}</small>`;
+    return `<small class="cl-goalstat">소실적 ${fmt(now.minor)} / ${minMan}만 ${mark(minorOk)}</small>${majorLine}<label class="cl-goal">대실적 목표 <input type="number" min="0" step="any" placeholder="만" data-cl-goalmaj="${safe(id)}" value="${safe(boxMajGoals[id] || "")}"> 만</label>`;
   };
   const cardHtml = (id, base) => {
     const row = rowOf(id);
@@ -182,7 +245,7 @@ export async function closingLabPage(root, me, options = {}) {
     const cell = (a, b) => (a === b ? fmt(b) : `<span class="cl-old">${fmt(a)}</span> → <span class="cl-new">${fmt(b)}</span>`);
     const real = memberLineMetrics(row).real;
     const pv = previewOf(id);
-    return `<div class="box-node cl-card${lit.has(id) ? " lit" : ""}${excl.has(id) ? " ex" : ""}${changed ? " chg" : ""}" data-cl-card="${safe(id)}"><b>${safe(row.userName || "이름 없음")}</b><small>${safe(maskNo(id))} · ${labelOf(id)}</small><small>${safe(row.rankName || "회원")}/${safe(row.rankMaxName || "회원")}</small><em>본인 ${fmt(row.ordPv)} NV</em><div class="cl-g2"><span>서브1</span><span>서브2</span><b>${cell(before.lines[0], now.lines[0])}</b><b>${cell(before.lines[1], now.lines[1])}</b></div><div style="margin-top:4px">실회선 <b>${real == null ? "미수집" : `${fmt(real)}회선`}</b></div>${pv ? `<span class="cl-pv">추천 +${fmt(pv)}원</span>` : ""}${excl.has(id) ? '<span class="cl-exl">제외됨 (누르면 되돌림)</span>' : ""}<input type="number" min="0" step="1" placeholder="매출(NV)" data-cl-sale="${safe(id)}" value="${safe(sales[id] || "")}"><small>${sales[id] ? `≈ ${fmt(Math.ceil(sales[id] / UNIT_NV) * 1000)}원` : ""}</small><label class="cl-goal">소실적 목표 <input type="number" min="0" step="any" placeholder="만" data-cl-goal="${safe(id)}" value="${safe(boxGoals[id] || "")}"> 만</label></div>`;
+    return `<div class="box-node cl-card${lit.has(id) ? " lit" : ""}${excl.has(id) ? " ex" : ""}${changed ? " chg" : ""}" data-cl-card="${safe(id)}"><b>${safe(row.userName || "이름 없음")}</b><small>${safe(maskNo(id))} · ${labelOf(id)}</small><small>${safe(row.rankName || "회원")}/${safe(row.rankMaxName || "회원")}</small><em>본인 ${fmt(row.ordPv)} NV</em><div class="cl-g2"><span>서브1</span><span>서브2</span><b>${cell(before.lines[0], now.lines[0])}</b><b>${cell(before.lines[1], now.lines[1])}</b></div><div style="margin-top:4px">실회선 <b>${real == null ? "미수집" : `${fmt(real)}회선`}</b></div>${pv ? `<span class="cl-pv">추천 +${fmt(pv)}원</span>` : ""}${excl.has(id) ? '<span class="cl-exl">제외됨 (누르면 되돌림)</span>' : ""}<input type="number" min="0" step="1" placeholder="매출(NV)" data-cl-sale="${safe(id)}" value="${safe(sales[id] || "")}"><small>${sales[id] ? `≈ ${fmt(Math.ceil(sales[id] / UNIT_NV) * 1000)}원` : ""}</small><label class="cl-goal">소실적 목표 <input type="number" min="0" step="any" placeholder="만" data-cl-goal="${safe(id)}" value="${safe(boxGoals[id] || "")}"> 만</label>${goalStatus(id, now)}</div>`;
   };
   const treeHtml = (rid) => {
     const base = {};
@@ -484,30 +547,37 @@ export async function closingLabPage(root, me, options = {}) {
       save();
       return;
     }
-    const input = event.target.closest("[data-cl-sale],[data-cl-goal]");
+    const input = event.target.closest("[data-cl-sale],[data-cl-goal],[data-cl-goalmaj]");
     if (!input) return;
     notice = "";
-    const isGoal = input.dataset.clGoal != null;
-    const id = isGoal ? input.dataset.clGoal : input.dataset.clSale;
-    if (isGoal) {
+    const kind = input.dataset.clGoalmaj != null ? "goalmaj" : input.dataset.clGoal != null ? "goal" : "sale";
+    const id = input.dataset.clGoalmaj ?? input.dataset.clGoal ?? input.dataset.clSale;
+    if (kind === "goal" || kind === "goalmaj") {
       const man = Number(input.value || 0);
-      if (man > 0) boxGoals[id] = man;
-      else delete boxGoals[id];
-      notice = applyGoal(id, man);
+      const store = kind === "goal" ? boxGoals : boxMajGoals;
+      if (man > 0) store[id] = man;
+      else delete store[id];
+      if (kind === "goal" && !(man > 0)) delete boxMajGoals[id]; // 소실적 목표를 지우면 대실적 목표도 같이 뺀다
+      notice = applyGoals(id);
     } else {
       const value = Math.max(0, Math.floor(Number(input.value || 0)));
       if (value > 0) sales[id] = value;
       else delete sales[id];
       delete boxGoals[id]; // 매출을 직접 고치면 목표 연동은 끈다
       delete goalPlaced[id];
+      delete boxMajGoals[id];
+      delete goalPlacedMaj[id];
     }
     clearRecs();
     draw();
     save();
-    const again = root.querySelector(`[data-cl-${isGoal ? "goal" : "sale"}="${CSS.escape(id)}"]`);
+    // 다시 그린 뒤에도 쓰던 칸으로 돌아가고, 커서는 숫자 맨 뒤에 둔다(숫자 칸은 커서 위치를 직접 못 정해서 값을 다시 넣는다).
+    const again = root.querySelector(`[data-cl-${kind}="${CSS.escape(id)}"]`);
     if (again) {
+      const typed = again.value;
       again.focus();
-      again.setSelectionRange(again.value.length, again.value.length);
+      again.value = "";
+      again.value = typed;
     }
   };
   root.onclick = (event) => {
@@ -567,6 +637,8 @@ export async function closingLabPage(root, me, options = {}) {
       sales = {};
       boxGoals = {};
       goalPlaced = {};
+      boxMajGoals = {};
+      goalPlacedMaj = {};
       appliedBy = {};
       clearRecs();
       draw();
