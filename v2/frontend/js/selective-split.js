@@ -75,6 +75,10 @@ export function planSelectiveSplit(model, persons, options) {
         split[1] = amount - split[0];
       } else if (avail[0]) split[0] = amount;
       else split[1] = amount;
+    } else if (avail[0] !== avail[1] && kids[0] && kids[1]) {
+      // 두 서브가 다 있는데 한쪽 아래가 전부 제외돼서 받을 곳이 없으면, 그쪽 몫을 이 박스에 쌓지 않고 받을 수 있는 쪽 아래로 모두 보낸다.
+      kind = "one-side";
+      split[avail[0] ? 0 : 1] = amount;
     } else {
       const lines = [kids[0] ? lineTotal(kids[0]) : 0, kids[1] ? lineTotal(kids[1]) : 0];
       const own = ownOf(id) + num(salesNv[id]) + (placed.get(id) || 0) * UNIT_NV;
