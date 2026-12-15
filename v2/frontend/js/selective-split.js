@@ -2,7 +2,6 @@
 // planBalancedSplit(performance-calculator.js)과 같은 규칙에 아래 세 가지를 더한 별도 함수다.
 //  - takeable(코드): false인 코드는 매출을 받지 않고 건너뛴다(그 몫은 아래로, 같은 라인의 다른 쪽으로 이어진다).
 //  - 건너뛴 코드에서는 균형을 따지지 않고 반반으로 아래로 보낸다.
-//  - evenAll: true면 모든 박스에서 균형을 따지지 않고 서브1·서브2에 반반으로 내려보낸다(목표합 추천).
 //  - personOnly: 서브 코드(서브1·서브2) 밑 두 사람에게는 균형을 따지지 않고 반반으로 나눈다.
 // 1,000원 = 810 NV, 한 곳에 넣는 금액은 최소 1만원(10단위)이다.
 
@@ -14,7 +13,7 @@ const num = (value) => {
 };
 
 export function planSelectiveSplit(model, persons, options) {
-  const { lineRootId, deficitNv, salesNv = {}, takeable = () => true, personOnly = false, evenAll = false } = options;
+  const { lineRootId, deficitNv, salesNv = {}, takeable = () => true, personOnly = false } = options;
   const deficit = Math.max(0, num(deficitNv));
   if (deficit <= 0) return null;
   const root = String(lineRootId);
@@ -69,7 +68,7 @@ export function planSelectiveSplit(model, persons, options) {
     }
     const split = [0, 1].map(() => 0);
     let kind;
-    if (!mine || evenAll || (personOnly && isSubCode(id))) {
+    if (!mine || (personOnly && isSubCode(id))) {
       kind = !mine ? "skip-even" : "person-even";
       if (avail[0] && avail[1]) {
         split[0] = Math.ceil(amount / 2);

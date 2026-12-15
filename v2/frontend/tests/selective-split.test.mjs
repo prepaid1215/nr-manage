@@ -57,19 +57,3 @@ const bEven = ['300', '301', '302'].reduce((s, c) => s + (even.placed.get(c) || 
 assert.ok(bBal > aBal, `균형은 작은 쪽(B)을 먼저 채운다: A ${aBal} / B ${bBal}`);
 assert.ok(Math.abs(aEven - bEven) <= 1, `사람 단위로만은 서브 코드 밑 두 사람에게 반반: A ${aEven} / B ${bEven}`);
 console.log('Selective split tests passed: same as balanced, exclusions, lit-only, person-only even split.');
-
-// evenAll: 모든 박스에서 반반으로 내려간다(균형을 따지지 않음).
-{
-  const mk = (id, ordPv = 0, maxPv = 0, minPv = 0) => ({ userId: id, ordPv, maxPv, minPv });
-  const rows = [mk("1"), mk("2", 0, 0, 0), mk("3"), mk("4"), mk("5"), mk("6"), mk("7")];
-  const children = new Map([["1", [rows[1], rows[2]]], ["2", [rows[3], rows[4]]], ["3", [rows[5], rows[6]]]]);
-  // 2번 박스 아래 서브1(4번)이 크게 쌓여 있다
-  rows[3].ordPv = 1_000_000;
-  const model = { rows, children, byId: new Map(rows.map((r) => [String(r.userId), r])) };
-  const persons = { personOf: new Map(), codes: new Map() };
-  const base = planSelectiveSplit(model, persons, { lineRootId: "1", deficitNv: 810 * 40 });
-  const even = planSelectiveSplit(model, persons, { lineRootId: "1", deficitNv: 810 * 40, evenAll: true });
-  const get = (plan, id) => plan.placed.get(id) || 0;
-  assert.equal(get(even, "4"), get(even, "5"), "evenAll: 2번 박스 아래 두 쪽이 같아야 한다");
-  assert.ok(get(base, "5") > get(base, "4"), "기본은 작은 쪽(5번)에 먼저 몰린다");
-}

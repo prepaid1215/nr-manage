@@ -1,7 +1,7 @@
 import { maskNo } from "./member-no.js?v=20261213-11";
 import { memberLineMetrics } from "./line-metrics.js?v=20261108-2";
 import { buildPersons } from "./custom-tree-logic.js?v=20261123-1";
-import { planSelectiveSplit } from "./selective-split.js?v=20261215-1";
+import { planSelectiveSplit } from "./selective-split.js?v=20261215-3";
 import { listSources, loadMergedModel } from "./closing-model.js?v=20261109-1";
 
 // 실적 탭 > "추천·제외" 안쪽 탭.
@@ -294,7 +294,7 @@ export async function closingLabPage(root, me, options = {}) {
       ctx.text = `<div>${head} → <span style="color:var(--success)"><b>✅ 채웠음</b></span></div>`;
       return;
     }
-    const plan = planSelectiveSplit(model, persons, { lineRootId: rid, deficitNv: deficit, salesNv: sales, takeable, personOnly, evenAll: true });
+    const plan = planSelectiveSplit(model, persons, { lineRootId: rid, deficitNv: deficit, salesNv: sales, takeable, personOnly });
     if (!plan) {
       ctx.text = `<div>${head} → 부족 <b>${fmt(deficit)} NV</b> (제외하지 않은 코드가 이 박스 아래에 없습니다)</div>`;
       return;
