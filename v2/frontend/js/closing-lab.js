@@ -42,6 +42,7 @@ export async function closingLabPage(root, me, options = {}) {
   let personOnly = false;
   let clickMode = "exclude";
   let goalPlaced = {}; // 박스 → 소실적 목표로 아래 라인에 넣은 매출(코드별 NV)
+  let recOff = false; // 전체화면에서 추천 결과 패널을 숨겼는지(껐다 켰다)
   let boxMajGoals = {}; // 박스별 대실적 목표(만 단위). 소실적 목표를 넣은 박스에서만 쓴다.
   let goalPlacedMaj = {}; // 박스 → 대실적 목표로 큰 쪽 라인에 넣은 매출(코드별 NV)
   let boxGoals = {}; // 박스별 소실적 목표(만 단위). 넣으면 그 박스 매출(NV)을 목표에 맞게 자동 계산한다.
@@ -379,7 +380,7 @@ export async function closingLabPage(root, me, options = {}) {
     const inputs = sumMode
       ? `목표합(서브1 + 서브2) <input type="number" data-cl-ttot="${safe(id)}" min="0" step="any" value="${t.total}" style="width:90px"> 만`
       : `마감 목표 대 <input type="number" data-cl-tmaj="${safe(id)}" min="0" step="any" value="${t.major}" style="width:84px"> 만 / 소 <input type="number" data-cl-tmin="${safe(id)}" min="0" step="any" value="${t.minor}" style="width:84px"> 만`;
-    return `<section class="cl-sec" data-cl-sec="${safe(id)}"><div class="cl-print-head">${safe(row.userName)} ${safe(maskNo(id))} ${labelOf(id)} — 수집 ${safe(new Date(collectedAt).toLocaleString("ko-KR"))}</div><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><b style="font-size:15px">${safe(row.userName)} ${safe(maskNo(id))}</b> <small class="help">${safe(row.rankName || "")}/${safe(row.rankMaxName || "")} · ${labelOf(id)}</small><span style="margin-left:auto"></span>${inputs} <button class="secondary compact" data-cl-rec-btn="${safe(id)}" type="button">추천 보기</button><span class="box-zoom"><button class="secondary compact" data-cl-zoom="out" type="button" aria-label="축소">−</button><button class="secondary compact" data-cl-zoom="reset" data-cl-zoomlabel type="button">100%</button><button class="secondary compact" data-cl-zoom="in" type="button" aria-label="확대">＋</button></span><button class="secondary compact" data-cl-full type="button">전체화면</button><button class="secondary compact" data-cl-reset type="button">입력 초기화</button><button class="secondary compact" data-cl-print type="button">인쇄</button><button class="secondary compact" data-cl-close="${safe(id)}" type="button" aria-label="닫기">×</button></div><div class="cl-body"><div class="cl-main"><div class="box-tree pannable-tree" style="margin-top:8px"><div class="tree-stage" data-cl-stage="${safe(id)}"></div></div></div><aside class="cl-recbox" data-cl-rec="${safe(id)}"></aside></div></section>`;
+    return `<section class="cl-sec${recOff ? " cl-rec-off" : ""}" data-cl-sec="${safe(id)}"><div class="cl-print-head">${safe(row.userName)} ${safe(maskNo(id))} ${labelOf(id)} — 수집 ${safe(new Date(collectedAt).toLocaleString("ko-KR"))}</div><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><b style="font-size:15px">${safe(row.userName)} ${safe(maskNo(id))}</b> <small class="help">${safe(row.rankName || "")}/${safe(row.rankMaxName || "")} · ${labelOf(id)}</small><span style="margin-left:auto"></span>${inputs} <button class="secondary compact" data-cl-rec-btn="${safe(id)}" type="button">추천 보기</button><span class="box-zoom"><button class="secondary compact" data-cl-zoom="out" type="button" aria-label="축소">−</button><button class="secondary compact" data-cl-zoom="reset" data-cl-zoomlabel type="button">100%</button><button class="secondary compact" data-cl-zoom="in" type="button" aria-label="확대">＋</button></span><button class="secondary compact" data-cl-full type="button">전체화면</button><button class="secondary compact cl-fs-only" data-cl-rec-toggle type="button">${recOff ? "추천 결과 켜기" : "추천 결과 끄기"}</button><button class="secondary compact" data-cl-reset type="button">입력 초기화</button><button class="secondary compact" data-cl-print type="button">인쇄</button><button class="secondary compact" data-cl-close="${safe(id)}" type="button" aria-label="닫기">×</button></div><div class="cl-body"><div class="cl-main"><div class="box-tree pannable-tree" style="margin-top:8px"><div class="tree-stage" data-cl-stage="${safe(id)}"></div></div></div><aside class="cl-recbox" data-cl-rec="${safe(id)}"></aside></div></section>`;
   };
   const drawSections = () => {
     $("clTrees").innerHTML = rids.length ? rootsSorted().map(sectionHtml).join("") : '<p class="help">위 목록에서 맨 위 박스를 체크하면 아래에 그 박스 기준 계보도가 나옵니다.</p>';
@@ -588,6 +589,15 @@ export async function closingLabPage(root, me, options = {}) {
       const kind = zoomBtn.dataset.clZoom;
       zoom = Math.min(1.6, Math.max(0.3, Number((kind === "out" ? zoom - 0.1 : kind === "in" ? zoom + 0.1 : 1).toFixed(2))));
       draw();
+      return;
+    }
+    const recToggle = event.target.closest("[data-cl-rec-toggle]");
+    if (recToggle) {
+      recOff = !recOff;
+      root.querySelectorAll(".cl-sec").forEach((sec) => sec.classList.toggle("cl-rec-off", recOff));
+      root.querySelectorAll("[data-cl-rec-toggle]").forEach((btn) => {
+        btn.textContent = recOff ? "추천 결과 켜기" : "추천 결과 끄기";
+      });
       return;
     }
     const fullBtn = event.target.closest("[data-cl-full]");

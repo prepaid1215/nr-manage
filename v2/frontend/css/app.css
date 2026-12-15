@@ -337,12 +337,12 @@ button:active{transform:translateY(1px)}button:disabled{cursor:not-allowed;opaci
 .ct-sec:fullscreen .box-tree{max-height:none;height:calc(100vh - 90px)}
 .cl-sec:fullscreen{background:#fff;padding:12px;overflow:auto}
 .cl-sec:fullscreen .box-tree{max-height:none;height:calc(100vh - 90px)}
-/* 전체화면에서는 오른쪽에 고정되는 추천 패널(.cl-float)이 전체화면 뒤에 가려지므로, 전체화면 안 오른쪽 칸에 추천 결과를 보여 준다 */
-.cl-sec:fullscreen .cl-body{flex-direction:row;gap:10px;align-items:flex-start}
-.cl-sec:fullscreen .cl-main{flex:1 1 0;min-width:0}
-.cl-sec:fullscreen .cl-recbox:not(:empty){display:block}
+/* 전체화면에서는 오른쪽에 고정되는 추천 패널(.cl-float)이 전체화면 뒤에 가려지므로, 전체화면 안에 추천 결과를 겹쳐 보여 준다("추천 결과 끄기"로 숨김) */
+.cl-fs-only{display:none}
+.cl-sec:fullscreen .cl-fs-only{display:inline-flex}
 body:has(.cl-sec:fullscreen) .cl-float{display:none!important}
-.cl-sec:fullscreen .cl-recbox{order:1;margin-top:8px;flex:0 0 min(380px,34vw);max-height:calc(100vh - 90px);overflow:auto;background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:10px}
+.cl-sec:fullscreen .cl-recbox:not(:empty){display:block;position:fixed;right:14px;top:60px;z-index:50;width:min(400px,36vw);max-height:calc(100vh - 80px);overflow:auto;margin:0;background:#fff;border:1px solid #c3cede;border-radius:12px;box-shadow:0 8px 24px #00000026;padding:10px 12px}
+.cl-sec.cl-rec-off:fullscreen .cl-recbox{display:none!important}
 .box-grand-total{color:var(--brand2)}
 .box-more{margin-top:5px;font-size:10px;color:var(--muted)}
 .box-search-hits{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
