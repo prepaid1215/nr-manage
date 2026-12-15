@@ -234,7 +234,9 @@ export async function closingLabPage(root, me, options = {}) {
     const majMan = Number(boxMajGoals[id] || 0);
     const mark = (ok) => (ok ? "✅" : "⚠");
     const minorOk = now.minor >= minMan * 10000;
-    const majorLine = `<small class="cl-goalstat">대실적 ${fmt(now.major)}${majMan > 0 ? ` / ${majMan}만 ${mark(now.major >= majMan * 10000)}` : ""}</small>`;
+    // 대실적 목표 칸이 비어 있으면 소실적 목표와 같은 값으로 보고 ✅/⚠를 표시한다(채우려면 아래 칸에 입력).
+    const majTarget = majMan > 0 ? majMan : minMan;
+    const majorLine = `<small class="cl-goalstat">대실적 ${fmt(now.major)} / ${majTarget}만 ${mark(now.major >= majTarget * 10000)}${majMan > 0 ? "" : " (소실적 목표와 같게)"}</small>`;
     return `<small class="cl-goalstat">소실적 ${fmt(now.minor)} / ${minMan}만 ${mark(minorOk)}</small>${majorLine}<label class="cl-goal">대실적 목표 <input type="number" min="0" step="any" placeholder="만" data-cl-goalmaj="${safe(id)}" value="${safe(boxMajGoals[id] || "")}"> 만</label>`;
   };
   const cardHtml = (id, base) => {
