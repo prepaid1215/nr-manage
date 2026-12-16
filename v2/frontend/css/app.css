@@ -728,3 +728,8 @@ body:has(.cl-sec:fullscreen) .cl-float{display:none!important}
 .rc-ruby.rc-gold{background:linear-gradient(135deg,#fff2a8 0%,#f0b400 55%,#a87000 100%);box-shadow:0 0 0 1px #7a5200,0 1px 3px rgba(122,82,0,.5)}
 .rc-table td.rc-main,.rc-table th.rc-main-h{text-align:center;white-space:nowrap;min-width:54px;font-weight:700;color:#7a1230}
 .rc-table th.rc-main-h{font-weight:600;color:var(--muted)}
+.rc-ruby.rc-emerald{background:linear-gradient(135deg,#7df0b5 0%,#0f9d58 55%,#075c33 100%);box-shadow:0 0 0 1px #05472a,0 1px 3px rgba(5,71,42,.5)}
+.rc-ruby.rc-diamond{background:linear-gradient(135deg,#ffffff 0%,#a8dcff 50%,#4d9be6 100%);box-shadow:0 0 0 1px #2f6fb3,0 1px 3px rgba(47,111,179,.5)}
+.rc-ruby.rc-master{background:linear-gradient(135deg,#e6b8ff 0%,#9b3fd6 55%,#4b1479 100%);box-shadow:0 0 0 1px #3b0f5f,0 1px 3px rgba(59,15,95,.5)}
+.rc-ruby.rc-imperial{background:linear-gradient(135deg,#ffe27a 0%,#2b2f8f 45%,#0d1050 100%);box-shadow:0 0 0 2px #d4a017,0 1px 3px rgba(13,16,80,.6)}
+.rc-sym{font-size:11px;color:#d4a017;margin-right:3px;line-height:1}

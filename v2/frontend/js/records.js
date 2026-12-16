@@ -14,6 +14,17 @@ const safe = (value) =>
   String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
 
 const PAGE = 1000;
+// 기록표 본 칸의 직급 보석: 골드(GD) 루비(RD) 에메랄드(ED) 다이아몬드(DD) 스타다이아몬드(SDD) 크라운다이아몬드(CDD) 프레지던트마스터(PM) 임페리얼마스터(IM). [CSS 클래스, 덧붙이는 기호]
+const RANK_GEMS = {
+  GD: ["rc-gold", ""],
+  RD: ["", ""],
+  ED: ["rc-emerald", ""],
+  DD: ["rc-diamond", ""],
+  SDD: ["rc-diamond", '<b class="rc-sym">★</b>'],
+  CDD: ["rc-diamond", '<b class="rc-sym">♛</b>'],
+  PM: ["rc-master", ""],
+  IM: ["rc-imperial", ""],
+};
 const COLUMNS = "metric_date,source_account_id,user_id,user_name,rank_name,ord_pv,max_pv,min_pv,real_lines,consumer_total_lines,snapshot_collected_at";
 
 async function fetchAll(build) {
@@ -570,7 +581,7 @@ export async function recordsPage(root, me, tools = {}) {
         const mainCell = (row, p) => {
           if (p.line) return "";
           const rank = row.final ? closingRanks.get(`${row.date}|${p.code}`) : null;
-          const gem = rank === "RD" ? '<i class="rc-ruby" aria-hidden="true"></i>' : rank === "GD" ? '<i class="rc-ruby rc-gold" aria-hidden="true"></i>' : "";
+          const gem = RANK_GEMS[rank] ? `<i class="rc-ruby ${RANK_GEMS[rank][0]}" aria-hidden="true"></i>${RANK_GEMS[rank][1]}` : "";
           return `<td class="rc-main"${rank ? ` title="${safe(row.round)}차 마감 직급 ${safe(rank)}"` : ""}>${rank ? `${gem}${safe(rank)}` : ""}</td>`;
         };
         const cells = (row) => {
