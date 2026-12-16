@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { topUp, simulate, compareScenarios, newNode, PRESETS, scenarioTarget, sampleTree, findNode } from "../js/allowance-sim-logic.js";
+import { topUp, simulate, compareScenarios, newNode, PRESETS, scenarioTarget, sampleTree, findNode, renumber, nextId } from "../js/allowance-sim-logic.js";
 
 // 부족 NV 채우기: ROUNDUP(부족/0.81, -3), 최소 1만 원, 남는 NV는 그대로
 assert.deepEqual(topUp(0), { won: 0, nv: 0 });
@@ -53,11 +53,21 @@ assert.equal(PRESETS.find((p) => p.key === "half").minor, 1500000);
 // 비교표: 프리셋마다 비용이 커지고, 마감 없음은 비용 0
 {
   const root = sampleTree();
-  const rows = compareScenarios(root, "root");
+  const rows = compareScenarios(root, "v1");
   assert.equal(rows.length, PRESETS.length + 1);
   assert.equal(rows[0].node.costWon, 0);
   const costs = rows.filter((r) => ["p80", "p160", "p300"].includes(r.key)).map((r) => r.node.costWon);
   assert.deepEqual([...costs].sort((a, b) => a - b), costs);
-  assert.equal(findNode(root, "root").scenario.key, "none"); // 비교가 원본을 바꾸지 않는다
+  assert.equal(findNode(root, "v1").scenario.key, "none"); // 비교가 원본을 바꾸지 않는다
+}
+// 번호 정리: v1부터 순서대로, 다음 번호는 비어 있는 가장 큰 번호 + 1
+{
+  const root = newNode({ id: "x", legs: [[newNode({ id: "zzz" })], [newNode({ id: "zzz" })]] });
+  renumber(root);
+  const ids = [];
+  const walkIds = (n) => { ids.push(n.id); n.legs.forEach((l) => l.forEach(walkIds)); };
+  walkIds(root);
+  assert.deepEqual(ids, ["v1", "v2", "v3"]);
+  assert.equal(nextId(root), "v4");
 }
 console.log("allowance-sim ok");

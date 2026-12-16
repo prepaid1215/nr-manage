@@ -104,12 +104,22 @@ export function compareScenarios(root, nodeId) {
 }
 
 export function sampleTree() {
-  const leaf = (name, own, rank = "회원") => newNode({ name, rank, certified: rank, ownNv: own });
-  return newNode({
-    id: "root", name: "나", rank: "GD", certified: "GD", ownNv: 60000,
-    legs: [
-      [newNode({ name: "서브1 라인 A", rank: "GD", ownNv: 60000, legs: [[leaf("A-1", 100000)], [leaf("A-2", 150000)]] })],
-      [newNode({ name: "서브2 라인 B", rank: "DT", ownNv: 40000, legs: [[leaf("B-1", 80000)], [leaf("B-2", 50000)]] })],
-    ],
-  });
+  let n = 1;
+  const leaf = (name, own, rank = "회원") => newNode({ id: `v${++n}`, name, rank, certified: rank, ownNv: own });
+  const a = newNode({ id: `v${++n}`, name: "서브1 라인 A", rank: "GD", ownNv: 60000, legs: [[leaf("A-1", 100000)], [leaf("A-2", 150000)]] });
+  const b = newNode({ id: `v${++n}`, name: "서브2 라인 B", rank: "DT", ownNv: 40000, legs: [[leaf("B-1", 80000)], [leaf("B-2", 50000)]] });
+  return newNode({ id: "v1", name: "나", rank: "GD", certified: "GD", ownNv: 60000, legs: [[a], [b]] });
+}
+
+// 화면에 보이는 번호(v1, v2…)를 처음부터 다시 매긴다. 저장된 옛 번호나 중복을 정리한다.
+export function renumber(root) {
+  let n = 0;
+  walk(root, (node) => { node.id = `v${++n}`; });
+  return root;
+}
+
+export function nextId(root) {
+  let max = 0;
+  walk(root, (node) => { const m = /^v(\d+)$/.exec(node.id); if (m) max = Math.max(max, Number(m[1])); });
+  return `v${max + 1}`;
 }
