@@ -1,5 +1,5 @@
 // 수당 시뮬레이션(관리자 전용): 가상 계보도에 마감 시나리오를 적용해 매출장려금·직급장려금과 투입 매출을 계산한다.
-// 박스 하나 = 사람 한 명. 사업자는 코드 3개(본·서브1·서브2), 회원은 코드 1개. 아래 사람은 박스 전체(왼쪽/오른쪽 라인)에 붙고 본 코드의 대·소실적이 된다.
+// 박스 하나 = 코드 하나(실제 계보도와 같은 구조). 코드마다 왼쪽·오른쪽 라인이 하나씩 있고, 사업자를 놓으면 본 코드 아래에 서브1·서브2 코드가 붙는다.
 // 계산식은 기존 수당 계산(closing-allowance.js)을 그대로 쓰고, 부족 NV를 채우는 매출은 마감 계산 규칙(1,000원 단위·1,000원=810NV·최소 1만 원)을 따른다.
 import { ranks, estimateSales, estimateRank } from "./closing-allowance.js?v=20261212-8";
 
@@ -32,23 +32,27 @@ export function scenarioTarget(scenario) {
   return preset ? { major: preset.major, minor: preset.minor } : null;
 }
 
-export function defaultType(code) {
-  return ranks.indexOf(code.certified) > ranks.indexOf(code.rank) ? "keep" : "new";
-}
-
-export function newCode(fields = {}) {
-  const rank = fields.rank ?? "GD";
-  return { label: fields.label ?? "", rank, certified: fields.certified ?? rank, ownNv: fields.ownNv ?? 0, type: fields.type ?? "", scenario: fields.scenario ?? { key: SCENARIO_NONE } };
+export function defaultType(node) {
+  return ranks.indexOf(node.certified) > ranks.indexOf(node.rank) ? "keep" : "new";
 }
 
 let seq = 0;
-// kind: "biz"(코드 3개) | "member"(코드 1개). rank·certified·ownNv는 모든 코드의 기본값.
-export function newPerson(fields = {}) {
+// node: 코드 하나. group = 같은 사람(사업자의 본·서브1·서브2)을 묶는 값, label = 본/서브1/서브2.
+export function newNode(fields = {}) {
   seq += 1;
-  const kind = fields.kind === "biz" ? "biz" : "member";
-  const base = { rank: fields.rank ?? (kind === "biz" ? "GD" : "회원"), certified: fields.certified, ownNv: fields.ownNv ?? 0 };
-  const codes = fields.codes ?? (kind === "biz" ? BUSINESS_LABELS.map((label) => newCode({ ...base, label })) : [newCode(base)]);
-  return { id: fields.id || `n${Date.now().toString(36)}${seq}`, name: fields.name ?? (kind === "biz" ? "새 사업자" : "새 회원"), kind, codes, legs: fields.legs ?? [[], []] };
+  const rank = fields.rank ?? "GD";
+  return {
+    id: fields.id || `n${Date.now().toString(36)}${seq}`,
+    group: fields.group ?? "",
+    name: fields.name ?? "새 사람",
+    label: fields.label ?? "본",
+    rank,
+    certified: fields.certified ?? rank,
+    ownNv: fields.ownNv ?? 0,
+    type: fields.type ?? "",
+    scenario: fields.scenario ?? { key: SCENARIO_NONE },
+    legs: fields.legs ?? [[], []],
+  };
 }
 
 export function walk(node, visit, parent = null, legIndex = -1) {
@@ -75,51 +79,73 @@ export function nextId(root) {
   return `v${max + 1}`;
 }
 
-// 예전 저장 형식(박스 하나가 코드 하나)을 회원 박스로 바꾼다.
+// 저장된 계보도를 현재 형식으로 맞춘다(라인당 하나, group·label 채움).
 export function migrate(node) {
-  if (!node || !Array.isArray(node.legs)) return null;
-  const legs = node.legs.map((leg) => (Array.isArray(leg) ? leg.map(migrate).filter(Boolean) : []));
-  while (legs.length < 2) legs.push([]);
-  if (Array.isArray(node.codes) && node.codes.length) return { ...node, legs };
-  return { id: node.id, name: node.name, kind: "member", codes: [newCode({ rank: node.rank, certified: node.certified, ownNv: node.ownNv, type: node.type, scenario: node.scenario })], legs };
+  if (!node || !Array.isArray(node.legs) || !node.id) return null;
+  const legs = [0, 1].map((i) => (Array.isArray(node.legs[i]) ? node.legs[i].slice(0, 1).map(migrate).filter(Boolean) : []));
+  return { ...newNode({ ...node }), group: node.group || node.id, label: node.label || "본", legs };
 }
 
-export const codeKey = (id, index) => `${id}:${index}`;
+// 라인(leg)에 놓을 새 박스를 만든다. kind: "biz" → 본 + 서브1·서브2(본 아래 두 라인), "member" → 본 하나.
+export function buildGroup(root, kind, name, rank) {
+  let n = Number(nextId(root).slice(1));
+  const group = `g${Date.now().toString(36)}${n}`;
+  const mk = (label) => newNode({ id: `v${n++}`, group, name, label, rank: rank ?? (kind === "biz" ? "GD" : "회원") });
+  const main = mk("본");
+  if (kind === "biz") main.legs = [[mk("서브1")], [mk("서브2")]];
+  return main;
+}
 
-// overrides: { ["id:코드번호"]: scenario } — 저장된 시나리오 대신 쓸 값(비교표용).
+// 놓을 수 있는 빈 라인인지(라인당 하나).
+export function canPlace(node, legIndex) {
+  return Boolean(node) && (legIndex === 0 || legIndex === 1) && node.legs[legIndex].length === 0;
+}
+
+export function place(root, parentId, legIndex, kind, name, rank) {
+  const parent = findNode(root, parentId);
+  if (!canPlace(parent, legIndex)) return null;
+  const child = buildGroup(root, kind, name, rank);
+  parent.legs[legIndex].push(child);
+  return child;
+}
+
+// 서브 코드는 따로 지우지 않고 사람(본) 단위로 지운다. 루트는 지울 수 없다.
+export function removeNode(root, id) {
+  if (root.id === id) return false;
+  let removed = false;
+  walk(root, (node) => {
+    node.legs = node.legs.map((leg) => leg.filter((child) => { if (child.id === id) { removed = true; return false; } return true; }));
+  });
+  return removed;
+}
+
+// overrides: { [id]: scenario } — 저장된 시나리오 대신 쓸 값(비교표용).
 export function simulate(root, overrides = {}) {
   const byId = new Map();
   const totals = { allowance: 0, sales: 0, rankBonus: 0, costWon: 0, net: 0, unsupported: 0 };
-  const run = (person) => {
-    const legBase = person.legs.map((leg) => leg.reduce((sum, child) => sum + run(child).total, 0));
-    const codes = person.codes.map((code, index) => {
-      const base = index === 0 ? legBase : [0, 0];
-      const key = codeKey(person.id, index);
-      const scenario = Object.prototype.hasOwnProperty.call(overrides, key) ? overrides[key] : code.scenario;
-      const target = scenarioTarget(scenario);
-      const add = [0, 0], cost = [0, 0];
-      if (target) {
-        const majorIdx = base[0] >= base[1] ? 0 : 1, minorIdx = 1 - majorIdx;
-        const major = topUp(target.major - base[majorIdx]), minor = topUp(target.minor - base[minorIdx]);
-        add[majorIdx] = major.nv; cost[majorIdx] = major.won;
-        add[minorIdx] = minor.nv; cost[minorIdx] = minor.won;
-      }
-      const legs = [base[0] + add[0], base[1] + add[1]];
-      const own = Math.max(0, Number(code.ownNv) || 0);
-      const majorNv = Math.max(legs[0], legs[1]), minorNv = Math.min(legs[0], legs[1]);
-      const type = code.type || defaultType(code);
-      const sales = estimateSales(code.rank, code.certified, minorNv + own);
-      const rankBonus = estimateRank(code.rank, type);
-      const costWon = cost[0] + cost[1];
-      const allowance = (sales ?? 0) + (rankBonus ?? 0);
-      if (sales == null) totals.unsupported += 1;
-      return { legs, base, add, cost, costWon, majorNv, minorNv, own, total: own + legs[0] + legs[1], type, sales, rankBonus, allowance, net: allowance - costWon, target };
-    });
-    const sum = (field) => codes.reduce((s, c) => s + (c[field] ?? 0), 0);
-    const result = { codes, legBase, total: sum("total"), allowance: sum("allowance"), costWon: sum("costWon"), sales: sum("sales"), rankBonus: sum("rankBonus") };
-    result.net = result.allowance - result.costWon;
-    byId.set(person.id, result);
-    totals.allowance += result.allowance; totals.sales += result.sales; totals.rankBonus += result.rankBonus; totals.costWon += result.costWon;
+  const run = (node) => {
+    const base = node.legs.map((leg) => leg.reduce((sum, child) => sum + run(child).total, 0));
+    const scenario = Object.prototype.hasOwnProperty.call(overrides, node.id) ? overrides[node.id] : node.scenario;
+    const target = scenarioTarget(scenario);
+    const add = [0, 0], cost = [0, 0];
+    if (target) {
+      const majorIdx = base[0] >= base[1] ? 0 : 1, minorIdx = 1 - majorIdx;
+      const major = topUp(target.major - base[majorIdx]), minor = topUp(target.minor - base[minorIdx]);
+      add[majorIdx] = major.nv; cost[majorIdx] = major.won;
+      add[minorIdx] = minor.nv; cost[minorIdx] = minor.won;
+    }
+    const legs = [base[0] + add[0], base[1] + add[1]];
+    const own = Math.max(0, Number(node.ownNv) || 0);
+    const majorNv = Math.max(legs[0], legs[1]), minorNv = Math.min(legs[0], legs[1]);
+    const type = node.type || defaultType(node);
+    const sales = estimateSales(node.rank, node.certified, minorNv + own);
+    const rankBonus = estimateRank(node.rank, type);
+    const costWon = cost[0] + cost[1];
+    const allowance = (sales ?? 0) + (rankBonus ?? 0);
+    const result = { legs, base, add, cost, costWon, majorNv, minorNv, own, total: own + legs[0] + legs[1], type, sales, rankBonus, allowance, net: allowance - costWon, target };
+    byId.set(node.id, result);
+    totals.allowance += allowance; totals.sales += sales ?? 0; totals.rankBonus += rankBonus ?? 0; totals.costWon += costWon;
+    if (sales == null) totals.unsupported += 1;
     return result;
   };
   run(root);
@@ -127,19 +153,21 @@ export function simulate(root, overrides = {}) {
   return { byId, totals };
 }
 
-// 한 코드(id의 index번째)에 프리셋을 하나씩 적용했을 때의 비교. 나머지는 저장된 시나리오 그대로.
-export function compareScenarios(root, id, index = 0) {
+// 한 코드(nodeId)에 프리셋을 하나씩 적용했을 때의 비교. 나머지 코드는 저장된 시나리오 그대로.
+export function compareScenarios(root, nodeId) {
   const rows = [{ key: SCENARIO_NONE, label: "마감 없음", scenario: { key: SCENARIO_NONE } }, ...PRESETS.map((p) => ({ key: p.key, label: p.label, scenario: { key: p.key } }))];
   return rows.map((row) => {
-    const { byId, totals } = simulate(root, { [codeKey(id, index)]: row.scenario });
-    return { ...row, person: byId.get(id), node: byId.get(id).codes[index], totals };
+    const { byId, totals } = simulate(root, { [nodeId]: row.scenario });
+    return { ...row, node: byId.get(nodeId), totals };
   });
 }
 
 export function sampleTree() {
-  let n = 1;
-  const id = () => `v${++n}`;
-  const a = newPerson({ id: id(), name: "A", kind: "biz", rank: "GD", ownNv: 60000, legs: [[newPerson({ id: id(), name: "A-1", ownNv: 100000 })], [newPerson({ id: id(), name: "A-2", ownNv: 150000 })]] });
-  const b = newPerson({ id: id(), name: "B", kind: "member", rank: "DT", ownNv: 40000, legs: [[newPerson({ id: id(), name: "B-1", ownNv: 80000 })], [newPerson({ id: id(), name: "B-2", ownNv: 50000 })]] });
-  return newPerson({ id: "v1", name: "나", kind: "biz", rank: "GD", ownNv: 60000, legs: [[a], [b]] });
+  const root = buildGroup(newNode({ id: "v0" }), "biz", "나", "GD");
+  root.legs.forEach((leg) => leg.forEach((sub) => { sub.ownNv = 0; }));
+  root.ownNv = 60000;
+  place(root, root.legs[0][0].id, 0, "member", "회원1", "회원").ownNv = 100000;
+  place(root, root.legs[0][0].id, 1, "member", "회원2", "회원").ownNv = 150000;
+  place(root, root.legs[1][0].id, 0, "member", "회원3", "회원").ownNv = 80000;
+  return renumber(root);
 }
