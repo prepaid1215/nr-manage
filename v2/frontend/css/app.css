@@ -765,3 +765,15 @@ body:has(.cl-sec:fullscreen) .cl-float{display:none!important}
 .sim-modal-box{background:#fff;border-radius:16px;max-width:760px;width:100%;max-height:92vh;overflow:auto;padding:18px}
 .sim-addgroup{display:flex;gap:6px;align-items:center;flex-wrap:wrap;width:100%}
 .sim-compare{margin-top:14px}
+
+/* 수당시뮬 v4: 사람 박스 + 코드 동그라미 */
+.box-tree li>.box-node.sim-person{min-width:150px;cursor:pointer}
+.sim-person>b{font-size:13px}.sim-person>small{display:block;color:var(--muted)}
+.sim-circles{display:grid;grid-template-columns:repeat(2,40px);justify-content:center;gap:4px 8px;margin:6px auto}
+.sim-circles.member{grid-template-columns:40px}
+.sim-circles.biz .sim-circle:first-child{grid-column:1/-1;justify-self:center}
+.sim-circle{width:40px;height:40px;min-height:0;margin:0;padding:0;border-radius:50%;border:2px solid #8c96ad;background:#fff;color:#33405e;display:grid;place-items:center;line-height:1;box-shadow:none;cursor:pointer}
+.sim-circle b{font-size:11px}.sim-circle small{font-size:9px;color:var(--muted)}
+.sim-circle.lit{border-color:#ff2f87;background:#fff0f6}.sim-circle.on{box-shadow:0 0 0 3px #ffd0e4}
+.sim-pay{display:block;color:#33405e;font-size:11px}
+.sim-tabs{display:flex;gap:6px;margin:8px 0}.sim-tabs button{width:auto;margin:0;min-height:0;padding:6px 12px;border-radius:999px;border:1px solid #cfd6e6;background:#fff;color:#33405e;font-weight:700}.sim-tabs button.on{border-color:#ff2f87;background:#fff0f6;color:#d6125f}
