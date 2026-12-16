@@ -300,8 +300,6 @@ def add_closing_sub_ranks(page, reviews, genealogy):
             subs.append(row)
     for review in reviews:
         review["subRanks"] = []
-        if not subs:
-            continue
         end = date.fromisoformat(review["closingDate"])
         round_no = 1 + sum(end.day > day for day in (8, 15, 23))
         period, = get_closing_periods(page, end.year, end.month, (round_no,))
@@ -309,6 +307,13 @@ def add_closing_sub_ranks(page, reviews, genealogy):
         if ctx.get("myUserId") != root_id or not period["payDate"]:
             raise ValueError("전회차 하위마감매출의 본인 회원번호 또는 마감차수를 확인하지 못했습니다.")
         ctx["payDate"] = period["payDate"]
+        # 본인 직급은 메인 화면(주차 막대를 넘긴 뒤 늦게 갱신됨)이 아니라 같은 마감차수의 하위마감매출 값으로 확정한다.
+        mine = fetch_member_sales(page, ctx, root_id, RANK_NAME_TO_CD.get(root.get("rankName"), "25"), root.get("userName"))
+        if str(mine["memberNo"]).strip() not in (root_id, "*" + root_id[1:]) or not all(
+            re.fullmatch(r"[A-Z]{1,5}|회원", mine[key] or "") for key in ("rankNewName", "rankMaxName")
+        ):
+            raise ValueError(f"{period['label']} 본인 회원번호 또는 직급을 확인하지 못했습니다.")
+        review["rank"], review["certified"] = mine["rankNewName"], mine["rankMaxName"]
         for row in subs:
             code = str(row["userId"])
             sales = fetch_member_sales(page, ctx, code, RANK_NAME_TO_CD.get(row["rankName"], "25"), row["userName"])
