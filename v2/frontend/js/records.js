@@ -561,14 +561,15 @@ export async function recordsPage(root, me, tools = {}) {
           // 새 규칙의 최종마감 줄은 마감일 기준 최종마감 기록을, 이전 규칙의 줄은 다음 날 일반 기록을 쓴다.
           const set = row.final && row.strict ? finalProvisional : provisional;
           const cellDate = row.final && !row.strict ? nextDate(row.date) : row.date;
-          // 최종마감 줄(총실적)만: 그 마감 때 본코드 직급이 RD(루비)·GD(골드)였던 사람의 서브1·서브2 중 작은 쪽(소실적)에 불을 켜고 보석을 붙인다.
+          // 최종마감 줄(총실적)만: 그 마감 때 본코드 직급이 RD(루비)였던 사람의 서브1·서브2 중 작은 쪽(소실적)에 불을 켜고 보석을 붙인다.
           // 최종마감 기록은 이미 다음 주차로 넘어간 직급이라 쓰지 않고, 마감일 저녁 기록의 직급을 쓴다.
           const lit = new Map();
           if (grid.metric === "total" && row.final) {
             for (let i = 0; i + 1 < row.cells.length; i += 2) {
               const owner = people[i / 2];
               const rank = owner && !owner.line ? rankAt.get(`d|${row.date}|${owner.code}`) : null;
-              if (rank !== "RD" && rank !== "GD") continue;
+              // 골드(GD)는 1차 기준이 정해질 때까지 표시하지 않는다(2차 기준: RD 루비만).
+              if (rank !== "RD") continue;
               const [a, b] = [row.cells[i], row.cells[i + 1]];
               if (a != null && b != null) lit.set(a <= b ? i : i + 1, rank);
             }
