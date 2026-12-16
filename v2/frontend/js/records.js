@@ -555,15 +555,23 @@ export async function recordsPage(root, me, tools = {}) {
         const signalTip = (sig) => sig.average == null ? sig.reason
           : `당일 증가 ${won(sig.current)} · 과거 평균 ${won(sig.average)} · 차액 ${sig.difference >= 0 ? "+" : ""}${won(sig.difference)}${sig.percent != null ? ` · ${sig.percent >= 0 ? "+" : ""}${sig.percent.toFixed(1)}%` : ""} · 비교 ${sig.count}개월(${sig.history.map((h) => `${h.month} ${won(h.value)}`).join(", ")}) · ${sig.reason}`;
         const cell = (value, preview, extra = "", title = "") =>
-          value == null ? '<td class="num rc-na">-</td>' : preview ? `<td class="num rc-prov" title="${previewTip}">${number(value)}${unit}</td>` : `<td class="num${extra}"${title ? ` title="${safe(title)}"` : ""}>${number(value)}${unit}</td>`;
+          value == null ? '<td class="num rc-na">-</td>' : preview ? `<td class="num rc-prov" title="${previewTip}">${number(value)}${unit}</td>` : `<td class="num${extra}"${title ? ` title="${safe(title)}"` : ""}>${extra.includes("rc-lit") ? '<i class="rc-ruby" aria-hidden="true"></i>' : ""}${number(value)}${unit}</td>`;
         const cells = (row) => {
           // 새 규칙의 최종마감 줄은 마감일 기준 최종마감 기록을, 이전 규칙의 줄은 다음 날 일반 기록을 쓴다.
           const set = row.final && row.strict ? finalProvisional : provisional;
           const cellDate = row.final && !row.strict ? nextDate(row.date) : row.date;
+          // 마감일 줄과 최종마감 줄(총실적)은 사람마다 서브1·서브2 중 작은 쪽(소실적)에 불을 켜고 루비를 붙인다.
+          const lit = new Set();
+          if (grid.metric === "total" && (row.round || row.final)) {
+            for (let i = 0; i + 1 < row.cells.length; i += 2) {
+              const [a, b] = [row.cells[i], row.cells[i + 1]];
+              if (a != null && b != null) lit.add(a <= b ? i : i + 1);
+            }
+          }
           return row.cells.map((value, index) => {
             const code = cellCodes[index];
-            let extra = "";
-            let title = "";
+            let extra = lit.has(index) ? " rc-lit" : "";
+            let title = lit.has(index) ? "소실적(서브1·서브2 중 작은 쪽)" : "";
             if (!row.final && value != null) {
               const sig = signalAt(row.date, code);
               if (sig?.direction) extra = sig.direction === "up" ? " rc-sig-up" : " rc-sig-down";
