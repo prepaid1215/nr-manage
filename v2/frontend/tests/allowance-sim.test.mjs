@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { topUp, simulate, compareScenarios, newNode, PRESETS, scenarioTarget, sampleTree, findNode, renumber, nextId } from "../js/allowance-sim-logic.js";
+import { topUp, simulate, compareScenarios, newNode, PRESETS, scenarioTarget, sampleTree, findNode, renumber, nextId, newBusiness } from "../js/allowance-sim-logic.js";
 
 // 부족 NV 채우기: ROUNDUP(부족/0.81, -3), 최소 1만 원, 남는 NV는 그대로
 assert.deepEqual(topUp(0), { won: 0, nv: 0 });
@@ -69,5 +69,15 @@ assert.equal(PRESETS.find((p) => p.key === "half").minor, 1500000);
   walkIds(root);
   assert.deepEqual(ids, ["v1", "v2", "v3"]);
   assert.equal(nextId(root), "v4");
+}
+{
+  const root = sampleTree();
+  const biz = newBusiness(root, "홍길동");
+  assert.equal(biz.name, "홍길동 본");
+  assert.equal(biz.legs[0][0].name, "홍길동 서브1");
+  assert.equal(biz.legs[1][0].name, "홍길동 서브2");
+  assert.equal(new Set([biz.id, biz.legs[0][0].id, biz.legs[1][0].id]).size, 3);
+  root.legs[0].push(biz);
+  assert.equal(nextId(root), `v${Number(biz.legs[1][0].id.slice(1)) + 1}`);
 }
 console.log("allowance-sim ok");

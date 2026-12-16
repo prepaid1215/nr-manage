@@ -759,3 +759,9 @@ body:has(.cl-sec:fullscreen) .cl-float{display:none!important}
 .sim-h3{margin:12px 0 6px;font-size:14px}
 .sim-buttons{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.sim-buttons button{width:auto;margin:0}.sim-danger{color:#d64545;border-color:#f0b8b8}
 @media(max-width:1000px){.sim-layout{grid-template-columns:1fr}.sim-side{position:static;max-height:none}}
+
+/* 수당시뮬 v3: 상세보기 모달 */
+.sim-modal{position:fixed;inset:0;background:rgba(20,24,40,.5);z-index:60;display:flex;align-items:center;justify-content:center;padding:16px}
+.sim-modal-box{background:#fff;border-radius:16px;max-width:760px;width:100%;max-height:92vh;overflow:auto;padding:18px}
+.sim-addgroup{display:flex;gap:6px;align-items:center;flex-wrap:wrap;width:100%}
+.sim-compare{margin-top:14px}

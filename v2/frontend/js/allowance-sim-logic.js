@@ -123,3 +123,12 @@ export function nextId(root) {
   walk(root, (node) => { const m = /^v(\d+)$/.exec(node.id); if (m) max = Math.max(max, Number(m[1])); });
   return `v${max + 1}`;
 }
+
+// 사업자 한 명 = 본 코드 + 서브1·서브2 코드(본 아래 두 라인에 하나씩). 회원은 newNode 한 개.
+export function newBusiness(root, name, rank = "GD") {
+  const base = { rank, certified: rank, ownNv: 0 };
+  let n = Number(nextId(root).slice(1));
+  const main = newNode({ ...base, id: `v${n}`, name: `${name} 본` });
+  main.legs = [[newNode({ ...base, id: `v${n + 1}`, name: `${name} 서브1` })], [newNode({ ...base, id: `v${n + 2}`, name: `${name} 서브2` })]];
+  return main;
+}
