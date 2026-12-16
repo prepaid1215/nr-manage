@@ -288,7 +288,27 @@ def scrape_closing_reviews(page, closing_dates):
     return reviews
 
 
-def add_closing_sub_ranks(page, reviews, genealogy):
+def closing_main_codes(genealogy, tracked=()):
+    """계보·등록 회원에서 본코드(같은 이름의 +1·+2 서브코드가 모두 있는 코드)를 찾는다. 기록 탭 labelCodes와 같은 규칙."""
+    rows = {}
+    for row in list(genealogy) + list(tracked or ()):
+        code = str(row.get("userId") or "")
+        if code.isdigit():
+            rows.setdefault(code, row)
+    mains, taken = [], set()
+    for code in sorted(rows, key=int):
+        if code in taken:
+            continue
+        a, b = str(int(code) + 1), str(int(code) + 2)
+        name = rows[code].get("userName")
+        if a in rows and b in rows and a not in taken and b not in taken and name \
+                and rows[a].get("userName") == name and rows[b].get("userName") == name:
+            mains.append(code)
+            taken.update((code, a, b))
+    return mains
+
+
+def add_closing_sub_ranks(page, reviews, genealogy, tracked=()):
     """Resolve the dated headquarters period before reading each subcode's rank."""
     root = genealogy[0]
     root_id = str(root["userId"])
@@ -314,6 +334,22 @@ def add_closing_sub_ranks(page, reviews, genealogy):
         ):
             raise ValueError(f"{period['label']} 본인 회원번호 또는 직급을 확인하지 못했습니다.")
         review["rank"], review["certified"] = mine["rankNewName"], mine["rankMaxName"]
+        # 기록표 "본" 열용: 그 마감차수의 본코드 직급(직급은 마감차수마다 달라지므로 하위마감매출 값으로 읽는다). 못 읽은 사람은 빼고 계속한다.
+        review["mainRanks"] = [{"memberNo": root_id, "rank": mine["rankNewName"], "certified": mine["rankMaxName"]}]
+        rows_by_id = {str(r["userId"]): r for r in list(genealogy) + list(tracked or ())}
+        for code in closing_main_codes(genealogy, tracked):
+            if code == root_id:
+                continue
+            row = rows_by_id[code]
+            try:
+                sales = fetch_member_sales(page, ctx, code, RANK_NAME_TO_CD.get(row.get("rankName"), "25"), row.get("userName"))
+                if str(sales["memberNo"]).strip() not in (code, "*" + code[1:]) or not all(
+                    re.fullmatch(r"[A-Z]{1,5}|회원", sales[key] or "") for key in ("rankNewName", "rankMaxName")
+                ):
+                    continue
+                review["mainRanks"].append({"memberNo": code, "rank": sales["rankNewName"], "certified": sales["rankMaxName"]})
+            except Exception:
+                continue
         for row in subs:
             code = str(row["userId"])
             sales = fetch_member_sales(page, ctx, code, RANK_NAME_TO_CD.get(row["rankName"], "25"), row["userName"])
@@ -1367,7 +1403,7 @@ def scrape_combined_json(page, closing_dates=()):
 
     if closing_dates:
         combined["closingReviews"] = scrape_closing_reviews(page, closing_dates)
-        add_closing_sub_ranks(page, combined["closingReviews"], rstLst)
+        add_closing_sub_ranks(page, combined["closingReviews"], rstLst, TRACKED_MEMBERS)
     save_json("combined_latest.json", combined)
     print(f"\n✅ 통합 JSON 생성 완료")
     print(f"   계보: {len(rstLst)}명 / NV 데이터: {len(members)}명 / 소비자회선: {combined['consumerSummary']['총회선']}개")

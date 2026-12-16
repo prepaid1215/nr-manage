@@ -456,6 +456,15 @@ export async function recordsPage(root, me, tools = {}) {
         .eq("source_account_id", account).in("user_id", codes)
         .gte("metric_date", dates[0]).lte("metric_date", nextDate(dates[dates.length - 1]));
     }
+    // 마감차수별 본코드 직급(수집기 20261217 이상이 전회차 확인 때 저장). 표가 없거나 읽지 못하면 빈 값 = 본 칸 비움.
+    async function loadClosingRanks(account, mains, dates) {
+      const closings = dates.filter((date) => closingRoundOf(date));
+      if (!closings.length || !mains.length) return new Map();
+      const { data, error } = await supabase.from("nrc_closing_ranks").select("closing_date,member_no,rank_name")
+        .eq("owner_id", me.id).eq("source_account_id", account).in("member_no", mains).in("closing_date", closings);
+      if (error) return new Map();
+      return new Map((data || []).map((r) => [`${r.closing_date}|${r.member_no}`, r.rank_name]));
+    }
     async function loadMonth(account, codes, dates) {
       const query = () => metricQuery(account, codes, dates, COLUMNS + ",created_at");
       const ordered = (q) => q.order("metric_date").order("user_id");
@@ -484,8 +493,7 @@ export async function recordsPage(root, me, tools = {}) {
       if (!grid.month) return;
       try {
         const dates = monthDates(grid.month);
-        // 서브1·서브2 값 외에, 루비(RD) 표시를 위해 본코드의 그날 직급도 함께 불러온다(라인 탭은 본코드가 없다).
-        const codes = [...new Set(people.flatMap((p) => [p.s1, p.s2, p.line ? null : p.code]).filter(Boolean))].sort();
+        const codes = [...new Set(people.flatMap((p) => [p.s1, p.s2]).filter(Boolean))].sort();
         const account = state.account;
         const key = JSON.stringify([account, grid.month, codes]);
         if (monthCache?.key !== key) {
@@ -541,6 +549,8 @@ export async function recordsPage(root, me, tools = {}) {
           for (const r of rows) rankAt.set(`d|${r.metric_date}|${r.user_id}`, r.rank_name);
           for (const r of finalRows || []) rankAt.set(`f|${r.metric_date}|${r.user_id}`, r.rank_name);
         }
+        const closingRanks = await loadClosingRanks(account, people.filter((p) => !p.line).map((p) => p.code), dates);
+        if (draw !== drawNumber || !target.isConnected || account !== state.account) return;
         const data = buildGrid(rows, people, dates, grid.metric, finalRows);
         if (provisional.size) {
           // 이전 방식의 최종마감 줄(다음 날 기록)에는 오늘 미리 보기 값을 섞지 않고 공식 기록만 쓴다.
@@ -556,28 +566,21 @@ export async function recordsPage(root, me, tools = {}) {
         const signalTip = (sig) => sig.average == null ? sig.reason
           : `당일 증가 ${won(sig.current)} · 과거 평균 ${won(sig.average)} · 차액 ${sig.difference >= 0 ? "+" : ""}${won(sig.difference)}${sig.percent != null ? ` · ${sig.percent >= 0 ? "+" : ""}${sig.percent.toFixed(1)}%` : ""} · 비교 ${sig.count}개월(${sig.history.map((h) => `${h.month} ${won(h.value)}`).join(", ")}) · ${sig.reason}`;
         const cell = (value, preview, extra = "", title = "") =>
-          value == null ? '<td class="num rc-na">-</td>' : preview ? `<td class="num rc-prov" title="${previewTip}">${number(value)}${unit}</td>` : `<td class="num${extra}"${title ? ` title="${safe(title)}"` : ""}>${extra.includes("rc-lit") ? `<i class="rc-ruby${extra.includes("rc-gold") ? " rc-gold" : ""}" aria-hidden="true"></i>` : ""}${number(value)}${unit}</td>`;
+          value == null ? '<td class="num rc-na">-</td>' : preview ? `<td class="num rc-prov" title="${previewTip}">${number(value)}${unit}</td>` : `<td class="num${extra}"${title ? ` title="${safe(title)}"` : ""}>${number(value)}${unit}</td>`;
+        const mainCell = (row, p) => {
+          if (p.line) return "";
+          const rank = row.final ? closingRanks.get(`${row.date}|${p.code}`) : null;
+          const gem = rank === "RD" ? '<i class="rc-ruby" aria-hidden="true"></i>' : "";
+          return `<td class="rc-main"${rank ? ` title="${safe(row.round)}차 마감 직급 ${safe(rank)}"` : ""}>${rank ? `${gem}${safe(rank)}` : ""}</td>`;
+        };
         const cells = (row) => {
           // 새 규칙의 최종마감 줄은 마감일 기준 최종마감 기록을, 이전 규칙의 줄은 다음 날 일반 기록을 쓴다.
           const set = row.final && row.strict ? finalProvisional : provisional;
           const cellDate = row.final && !row.strict ? nextDate(row.date) : row.date;
-          // 최종마감 줄(총실적)만: 그 마감 때 본코드 직급이 RD(루비)였던 사람의 서브1·서브2 중 작은 쪽(소실적)에 불을 켜고 보석을 붙인다.
-          // 최종마감 기록은 이미 다음 주차로 넘어간 직급이라 쓰지 않고, 마감일 저녁 기록의 직급을 쓴다.
-          const lit = new Map();
-          if (grid.metric === "total" && row.final) {
-            for (let i = 0; i + 1 < row.cells.length; i += 2) {
-              const owner = people[i / 2];
-              const rank = owner && !owner.line ? rankAt.get(`d|${row.date}|${owner.code}`) : null;
-              // 골드(GD)는 1차 기준이 정해질 때까지 표시하지 않는다(2차 기준: RD 루비만).
-              if (rank !== "RD") continue;
-              const [a, b] = [row.cells[i], row.cells[i + 1]];
-              if (a != null && b != null) lit.set(a <= b ? i : i + 1, rank);
-            }
-          }
-          return row.cells.map((value, index) => {
+          const parts = row.cells.map((value, index) => {
             const code = cellCodes[index];
-            let extra = lit.has(index) ? (lit.get(index) === "GD" ? " rc-lit rc-gold" : " rc-lit") : "";
-            let title = lit.has(index) ? `${lit.get(index) === "GD" ? "GD 골드" : "RD 루비"} · 소실적(서브1·서브2 중 작은 쪽)` : "";
+            let extra = "";
+            let title = "";
             if (!row.final && value != null) {
               const sig = signalAt(row.date, code);
               if (sig?.direction) extra = sig.direction === "up" ? " rc-sig-up" : " rc-sig-down";
@@ -590,15 +593,18 @@ export async function recordsPage(root, me, tools = {}) {
               if (judged.short) extra += " rc-short";
             }
             return cell(value, set.has(`${cellDate}|${code}`), extra, title);
-          }).join("");
+          });
+          // 사람마다 [본(직급만) · 서브1 · 서브2]. 본 칸은 최종마감 줄에만 그 마감차수의 직급(하위마감매출 확정값)을 보여 준다.
+          return people.map((p, k) => `${mainCell(row, p)}${parts[2 * k]}${parts[2 * k + 1]}`).join("");
         };
         const dayRows = (row) =>
           row.final
             ? `<tr class="rc-final"><td class="rc-dayno">최종마감${row.round}차<small>${row.strict ? `${row.round}차(마감)` : `${safe(nextDate(row.date))} 기록`}</small></td>${cells(row)}</tr>`
             : `<tr class="${row.round ? "rc-closing" : ""}"><td class="rc-dayno">${safe(row.date)}${row.date === today ? "<small>오늘 · 진행 중</small>" : ""}${row.round ? `<small>${row.round}차 마감일</small>` : ""}</td>${cells(row)}</tr>`;
+        const mainHead = (p) => (p.line ? "" : `<th class="rc-main-h">본<small class="rc-d">${safe(maskNo(p.code))}</small></th>`);
         const head = everyone
-          ? `<tr><th rowspan="2" class="rc-stick">날짜</th>${people.map((p) => `<th colspan="2" class="rc-group">${safe(p.line ? p.name : maskNo(p.name || p.code))}${p.line ? `<small class="rc-d">${safe(maskNo(p.sub))} 아래</small>` : p.rank ? `<small class="rc-d">${safe(p.rank)}</small>` : ""}</th>`).join("")}</tr><tr>${people.map((p) => `<th class="num">${safe(p.heads ? p.heads[0] || "-" : "서브1")}<small class="rc-d">${safe(maskNo(p.s1 || "-"))}</small></th><th class="num">${safe(p.heads ? p.heads[1] || "-" : "서브2")}<small class="rc-d">${safe(maskNo(p.s2 || "-"))}</small></th>`).join("")}</tr>`
-          : `<tr><th class="rc-stick">날짜</th>${people.map((p) => `<th class="num">${safe(p.heads ? p.heads[0] || "-" : "서브1")} ${safe(metricLabel)}<small class="rc-d">${safe(maskNo(p.s1 || "-"))}</small></th><th class="num">${safe(p.heads ? p.heads[1] || "-" : "서브2")} ${safe(metricLabel)}<small class="rc-d">${safe(maskNo(p.s2 || "-"))}</small></th>`).join("")}</tr>`;
+          ? `<tr><th rowspan="2" class="rc-stick">날짜</th>${people.map((p) => `<th colspan="${p.line ? 2 : 3}" class="rc-group">${safe(p.line ? p.name : maskNo(p.name || p.code))}${p.line ? `<small class="rc-d">${safe(maskNo(p.sub))} 아래</small>` : ""}</th>`).join("")}</tr><tr>${people.map((p) => `${mainHead(p)}<th class="num">${safe(p.heads ? p.heads[0] || "-" : "서브1")}<small class="rc-d">${safe(maskNo(p.s1 || "-"))}</small></th><th class="num">${safe(p.heads ? p.heads[1] || "-" : "서브2")}<small class="rc-d">${safe(maskNo(p.s2 || "-"))}</small></th>`).join("")}</tr>`
+          : `<tr><th class="rc-stick">날짜</th>${people.map((p) => `${mainHead(p)}<th class="num">${safe(p.heads ? p.heads[0] || "-" : "서브1")} ${safe(metricLabel)}<small class="rc-d">${safe(maskNo(p.s1 || "-"))}</small></th><th class="num">${safe(p.heads ? p.heads[1] || "-" : "서브2")} ${safe(metricLabel)}<small class="rc-d">${safe(maskNo(p.s2 || "-"))}</small></th>`).join("")}</tr>`;
         target.innerHTML = `<table class="rc-table rc-grid"><thead>${head}</thead><tbody>${data
           .map(dayRows)
           .join("")}</tbody></table>`;
