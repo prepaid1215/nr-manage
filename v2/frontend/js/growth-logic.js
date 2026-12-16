@@ -4,7 +4,7 @@
 // 값은 우리 기록의 코드별 총실적(본인+대+소) = 매출 기록실의 "그룹실적"과 같은 값이다(12/8 최종마감 4건 원 단위 일치 확인).
 // 화면·네트워크와 떨어진 순수 함수만 둔다(tests/growth-logic.test.mjs).
 
-import { FINAL_RULE_START, nextDate } from "./records-logic.js?v=20261213-20";
+import { FINAL_RULE_START, nextDate } from "./records-logic.js?v=20261216-1";
 
 export const CLOSING_DAYS_START = [1, 9, 16, 24]; // 회차 첫날: 이날의 당일 증가액은 누적값 자체
 export const LINE_REQUIREMENTS = { DT: 1, GD: 2, RD: 4, ED: 5, DD: 7, SDD: 8, CDD: 9 }; // 회원·PM·IM은 기준 없음

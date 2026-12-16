@@ -229,3 +229,11 @@ assert.deepEqual(weekAt("2026-11-28", 1), { month: "2026-12", round: 1, from: "2
   assert.deepEqual([none.before, none.after], [null, null]);
 }
 console.log("Records dashboard week tests passed.");
+
+import { reviewableClosingDates } from "../js/records-logic.js";
+{
+  const at = (text) => Date.parse(text);
+  assert.deepEqual(reviewableClosingDates(at("2026-12-16T10:00:00+09:00"), 40).slice(0, 3), ["2026-12-15", "2026-12-08", "2026-11-30"]);
+  assert.equal(reviewableClosingDates(at("2026-12-16T08:59:00+09:00"), 40)[0], "2026-12-08");
+  assert.ok(reviewableClosingDates(at("2026-12-16T10:00:00+09:00")).every((d) => [8, 15, 23, 28, 29, 30, 31].includes(Number(d.slice(8)))));
+}

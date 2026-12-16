@@ -30,6 +30,7 @@ const migration = name => readFileSync(join(__dirname, "../migrations", name + "
     await db.exec(migration("20261212043828_recover_collection_schedule_slots"));
     await db.exec(migration("20261212051055_previous_week_morning_review"));
     await db.exec(migration("20261212070500_closing_sub_ranks"));
+    await db.exec(migration("20261216100000_manual_closing_review"));
     assert.equal(await enqueue(),1);
     assert.equal(await enqueue(),0);
     let [job] = await rows("select * from nrc_sync_jobs");
@@ -87,6 +88,28 @@ const migration = name => readFileSync(join(__dirname, "../migrations", name + "
     assert.deepEqual(saved[0].sub_ranks,reviewed.closingReviews[0].subRanks);
     assert.equal(saved.length,leased.dates.length);
     assert(saved.every(r=>r.rank_name==="RD" && r.certified_rank==="DD" && r.real_lines===6));
+    // 지난 마감일 전회차 다시 확인: 마감일만, 중복 요청은 같은 작업, 직급 수정 수집기(20261216 이상)만 가져간다.
+    await db.exec("update nrc_sync_jobs set status='SUCCESS' where status in ('QUEUED','CLAIMED','RUNNING')");
+    const closingDays = [];
+    for (let back = 2; back < 40; back++) {
+      const d = new Date(Date.now() - back * 864e5), next = new Date(d.getTime() + 864e5);
+      const day = Number(new Intl.DateTimeFormat("en-CA", {timeZone: "Asia/Seoul", day: "numeric"}).format(d));
+      const nextDay = Number(new Intl.DateTimeFormat("en-CA", {timeZone: "Asia/Seoul", day: "numeric"}).format(next));
+      if ([8, 15, 23].includes(day) || nextDay === 1) { closingDays.push(new Intl.DateTimeFormat("en-CA", {timeZone: "Asia/Seoul"}).format(d)); break; }
+    }
+    const [closing] = closingDays;
+    const [{request_closing_review: manual}] = await rows("select request_closing_review('a',$1::date)",[closing]);
+    const [{request_closing_review: again}] = await rows("select request_closing_review('a',$1::date)",[closing]);
+    assert.equal(again, manual);
+    await assert.rejects(rows("select request_closing_review('a','2026-12-14')"));
+    await assert.rejects(rows("select request_closing_review('zzz',$1::date)",[closing]));
+    await db.query("update nrc_sync_devices set collector_version='20261213-session-1' where id=$1",[pc]);
+    assert.equal((await rows("select id from claim_cloud_sync_job($1)",[worker])).length,0);
+    await db.query("update nrc_sync_devices set collector_version='20261216-session-1' where id=$1",[pc]);
+    assert.equal((await rows("select id from claim_cloud_sync_job($1)",[worker]))[0].id,manual);
+    await rows("select start_pc_sync_job($1,$2,$3)",[owner,pc,manual]);
+    const [manualDates] = await rows("select pc_job_closing_dates($1,$2)::text[] as dates",[pc,manual]);
+    assert.deepEqual(manualDates.dates,[closing]);
     console.log("Passed missed slots, merged waiting job, paused schedule, idempotent polling, actual snapshot time, calendar and next run");
   } finally { await db.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1;});

@@ -432,3 +432,21 @@ export function finalPreviewRows(snapshot, codes, closingDate) {
   // 같은 규칙으로 값을 읽되, 날짜는 마감일로 둔다.
   return snapshotRows(snapshot, codes, nextDate(closingDate)).map((row) => ({ ...row, metric_date: closingDate }));
 }
+
+// 본사 전회차를 다시 확인할 수 있는 지난 마감일(8·15·23일·말일, 마감 다음 날 09:00 이후, 최근 limitDays일 안). 최신 순.
+export function reviewableClosingDates(now = Date.now(), limitDays = 70) {
+  const out = [];
+  const today = kstDate(now);
+  const [y, m, d] = today.split("-").map(Number);
+  for (let back = 1; back <= limitDays; back++) {
+    const day = new Date(Date.UTC(y, m - 1, d - back));
+    const text = day.toISOString().slice(0, 10);
+    const dd = day.getUTCDate();
+    const lastDay = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth() + 1, 0)).getUTCDate();
+    if (![8, 15, 23, lastDay].includes(dd)) continue;
+    // 마감 다음 날 09:00(한국시간) 전에는 본사 값이 확정되지 않는다.
+    if (now < Date.parse(`${nextDate(text)}T09:00:00+09:00`)) continue;
+    out.push(text);
+  }
+  return out;
+}
