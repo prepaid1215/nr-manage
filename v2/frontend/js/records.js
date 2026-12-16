@@ -570,7 +570,7 @@ export async function recordsPage(root, me, tools = {}) {
         const mainCell = (row, p) => {
           if (p.line) return "";
           const rank = row.final ? closingRanks.get(`${row.date}|${p.code}`) : null;
-          const gem = rank === "RD" ? '<i class="rc-ruby" aria-hidden="true"></i>' : "";
+          const gem = rank === "RD" ? '<i class="rc-ruby" aria-hidden="true"></i>' : rank === "GD" ? '<i class="rc-ruby rc-gold" aria-hidden="true"></i>' : "";
           return `<td class="rc-main"${rank ? ` title="${safe(row.round)}차 마감 직급 ${safe(rank)}"` : ""}>${rank ? `${gem}${safe(rank)}` : ""}</td>`;
         };
         const cells = (row) => {
