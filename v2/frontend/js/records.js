@@ -484,7 +484,8 @@ export async function recordsPage(root, me, tools = {}) {
       if (!grid.month) return;
       try {
         const dates = monthDates(grid.month);
-        const codes = [...new Set(people.flatMap((p) => [p.s1, p.s2]).filter(Boolean))].sort();
+        // 서브1·서브2 값 외에, 루비(RD) 표시를 위해 본코드의 그날 직급도 함께 불러온다(라인 탭은 본코드가 없다).
+        const codes = [...new Set(people.flatMap((p) => [p.s1, p.s2, p.line ? null : p.code]).filter(Boolean))].sort();
         const account = state.account;
         const key = JSON.stringify([account, grid.month, codes]);
         if (monthCache?.key !== key) {
@@ -536,7 +537,7 @@ export async function recordsPage(root, me, tools = {}) {
         }
         // 회선 유지 판정: 회선수 값일 때 그 칸 기록의 직급 기준과 비교한다.
         const rankAt = new Map();
-        if (grid.metric === "real_lines") {
+        {
           for (const r of rows) rankAt.set(`d|${r.metric_date}|${r.user_id}`, r.rank_name);
           for (const r of finalRows || []) rankAt.set(`f|${r.metric_date}|${r.user_id}`, r.rank_name);
         }
@@ -555,23 +556,27 @@ export async function recordsPage(root, me, tools = {}) {
         const signalTip = (sig) => sig.average == null ? sig.reason
           : `당일 증가 ${won(sig.current)} · 과거 평균 ${won(sig.average)} · 차액 ${sig.difference >= 0 ? "+" : ""}${won(sig.difference)}${sig.percent != null ? ` · ${sig.percent >= 0 ? "+" : ""}${sig.percent.toFixed(1)}%` : ""} · 비교 ${sig.count}개월(${sig.history.map((h) => `${h.month} ${won(h.value)}`).join(", ")}) · ${sig.reason}`;
         const cell = (value, preview, extra = "", title = "") =>
-          value == null ? '<td class="num rc-na">-</td>' : preview ? `<td class="num rc-prov" title="${previewTip}">${number(value)}${unit}</td>` : `<td class="num${extra}"${title ? ` title="${safe(title)}"` : ""}>${extra.includes("rc-lit") ? '<i class="rc-ruby" aria-hidden="true"></i>' : ""}${number(value)}${unit}</td>`;
+          value == null ? '<td class="num rc-na">-</td>' : preview ? `<td class="num rc-prov" title="${previewTip}">${number(value)}${unit}</td>` : `<td class="num${extra}"${title ? ` title="${safe(title)}"` : ""}>${extra.includes("rc-lit") ? `<i class="rc-ruby${extra.includes("rc-gold") ? " rc-gold" : ""}" aria-hidden="true"></i>` : ""}${number(value)}${unit}</td>`;
         const cells = (row) => {
           // 새 규칙의 최종마감 줄은 마감일 기준 최종마감 기록을, 이전 규칙의 줄은 다음 날 일반 기록을 쓴다.
           const set = row.final && row.strict ? finalProvisional : provisional;
           const cellDate = row.final && !row.strict ? nextDate(row.date) : row.date;
-          // 마감일 줄과 최종마감 줄(총실적)은 사람마다 서브1·서브2 중 작은 쪽(소실적)에 불을 켜고 루비를 붙인다.
-          const lit = new Set();
-          if (grid.metric === "total" && (row.round || row.final)) {
+          // 최종마감 줄(총실적)만: 그 마감 때 본코드 직급이 RD(루비)·GD(골드)였던 사람의 서브1·서브2 중 작은 쪽(소실적)에 불을 켜고 보석을 붙인다.
+          // 최종마감 기록은 이미 다음 주차로 넘어간 직급이라 쓰지 않고, 마감일 저녁 기록의 직급을 쓴다.
+          const lit = new Map();
+          if (grid.metric === "total" && row.final) {
             for (let i = 0; i + 1 < row.cells.length; i += 2) {
+              const owner = people[i / 2];
+              const rank = owner && !owner.line ? rankAt.get(`d|${row.date}|${owner.code}`) : null;
+              if (rank !== "RD" && rank !== "GD") continue;
               const [a, b] = [row.cells[i], row.cells[i + 1]];
-              if (a != null && b != null) lit.add(a <= b ? i : i + 1);
+              if (a != null && b != null) lit.set(a <= b ? i : i + 1, rank);
             }
           }
           return row.cells.map((value, index) => {
             const code = cellCodes[index];
-            let extra = lit.has(index) ? " rc-lit" : "";
-            let title = lit.has(index) ? "소실적(서브1·서브2 중 작은 쪽)" : "";
+            let extra = lit.has(index) ? (lit.get(index) === "GD" ? " rc-lit rc-gold" : " rc-lit") : "";
+            let title = lit.has(index) ? `${lit.get(index) === "GD" ? "GD 골드" : "RD 루비"} · 소실적(서브1·서브2 중 작은 쪽)` : "";
             if (!row.final && value != null) {
               const sig = signalAt(row.date, code);
               if (sig?.direction) extra = sig.direction === "up" ? " rc-sig-up" : " rc-sig-down";

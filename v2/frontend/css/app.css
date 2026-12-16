@@ -725,3 +725,4 @@ body:has(.cl-sec:fullscreen) .cl-float{display:none!important}
 /* 기록 탭 마감일·최종마감 줄: 소실적(서브 둘 중 작은 쪽)에 불(주황)과 루비 */
 .rc-table td.rc-lit,.rc-closing td.rc-lit,.rc-final td.rc-lit{background:#FAC775;color:#412402;font-weight:700;box-shadow:inset 0 0 0 2px #BA7517}
 .rc-ruby{display:inline-block;width:10px;height:10px;margin-right:5px;transform:rotate(45deg);border-radius:2px;background:linear-gradient(135deg,#ff6b81 0%,#d1002f 55%,#8a001f 100%);box-shadow:0 0 0 1px #7a0019,0 1px 3px rgba(122,0,25,.5);vertical-align:1px}
+.rc-ruby.rc-gold{background:linear-gradient(135deg,#fff2a8 0%,#f0b400 55%,#a87000 100%);box-shadow:0 0 0 1px #7a5200,0 1px 3px rgba(122,82,0,.5)}
