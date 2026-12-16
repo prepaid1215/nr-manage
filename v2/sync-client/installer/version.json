@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "release": 2026121302,
-  "collectorVersion": "20261213-session-1",
-  "builtAt": "2026-12-13T11:04:10.225485+00:00",
-  "bytes": 61091726,
-  "sha256": "d87a9f1cb1cc676bfba95a948152792de3ce7d02507864773bdf42fcab4f2061"
+  "release": 2026121601,
+  "collectorVersion": "20261216-session-1",
+  "builtAt": "2026-12-16T01:12:56.798707+00:00",
+  "bytes": 60062234,
+  "sha256": "676f321cd899d5ada817f807271dfcae0514e8802afd7761630aa304d64c0818"
 }
