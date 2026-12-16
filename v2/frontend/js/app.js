@@ -29,6 +29,7 @@ import { localDate, monthRange } from "./date.js?v=20260829-25";
 import { weekAt, weekDashboard, monthDates, nextDate, kstDate, closingRound, reviewableClosingDates } from "./records-logic.js?v=20261216-1";
 import { memberLineMetrics } from "./line-metrics.js?v=20261108-2";
 import { friendlyError } from "./errors.js?v=20260830-1";
+import { allowanceSimPage } from "./allowance-sim.js?v=20261217-1";
 import { adminPage, isAppAdmin } from "./admin.js?v=20261213-11";
 import { runQueuedLookup } from "./lookup-queue.js?v=20261130-1";
 import { installShiftWheelZoom } from "./tree-zoom.js?v=20261213-9";
@@ -66,8 +67,10 @@ const menus = [
   ["team", "팀"],
   ["settings", "설정"],
   ["admin", "오류확인"],
+  ["allowancesim", "수당시뮬"],
 ];
-const visibleMenus = () => menus.filter(([id]) => id !== "admin" || appAdmin);
+const adminOnlyMenus = new Set(["admin", "allowancesim"]);
+const visibleMenus = () => menus.filter(([id]) => !adminOnlyMenus.has(id) || appAdmin);
 const bottomNavIds = ["home", "customers", "activity", "closing"];
 function nav() {
   const html = visibleMenus()
@@ -519,7 +522,7 @@ async function home() {
     : '<p class="help">현재 긴급한 알림이 없습니다.</p>';
 }
 async function show(page, options) {
-  if (page === "admin" && !appAdmin) page = "home";
+  if (adminOnlyMenus.has(page) && !appAdmin) page = "home";
   setTelemetryPage(page);
   trackEvent("page_view", page);
   document
@@ -567,6 +570,7 @@ async function show(page, options) {
   if (page === "team") return teamPage($("content"), me);
   if (page === "settings") return settings();
   if (page === "admin") return adminPage($("content"));
+  if (page === "allowancesim") return allowanceSimPage($("content"));
   $("content").innerHTML =
     `<section class="card"><h2>더보기</h2><p class="help">전체 메뉴가 아래에 있습니다. PC와 모바일 어디서나 똑같이 사용할 수 있습니다.</p><div class="more-menu">${visibleMenus()
       .filter(([id]) => !bottomNavIds.includes(id))

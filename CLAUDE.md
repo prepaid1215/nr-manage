@@ -42,6 +42,7 @@
 - 홈 "오늘 현황" 카드 색은 `app.css`의 `#content.home-view .hero`가 정하는 값이 `theme.css`를 덮어쓰므로, 색을 바꿀 때는 `theme.css`에서 같은 선택자(`#content.home-view .hero`)로 지정한다. 지금은 어두운 남색에서 파란색으로 가는 그라데이션이다.
 - 고객 탭의 `+ 고객 등록` 버튼(`#customerAdd`)은 접히는 "고객 관리" 박스 밖, "내 고객·공유 고객·알림 대상만" 탭 줄 오른쪽 끝에 항상 보인다. 신규개통양도·재구매양도·엑셀 가져오기·양식 다운로드는 접힌 박스 안에 둔다. 다른 사람 고객을 읽기 전용으로 볼 때는 탭 줄과 함께 숨긴다.
 - 설정 > 수집 "전회차 다시 확인"(`app.js`의 `runClosingReview`, RUN_062 `request_closing_review`): 지난 마감일(8·15·23·말일, 마감 다음 날 09:00 이후·최근 70일)의 본사 전회차 직급·회선을 승인 PC가 다시 확인한다. 예약과 같은 작업 형식(`scheduled_slots`의 `closing_date`)에 `manual_recheck:true`를 붙이고, 수집기 20261216 이상만 가져간다(`claim_cloud_sync_job`). 본인 직급은 메인 화면이 아니라 같은 마감차수의 하위마감매출 값으로 확정한다(`scraper.add_closing_sub_ranks`, 메인 화면 직급은 주차를 넘겨도 늦게 갱신돼 이번 주 값(GD)이 저장된 적이 있다). 마감 폼에 이미 저장한 직급 칸은 덮어쓰지 않는다.
+- 수당시뮬(`allowance-sim.js`, 계산 `allowance-sim-logic.js`, 테스트 `tests/allowance-sim.test.mjs`): 관리자 전용 메뉴(`adminOnlyMenus`). 가상 계보도(박스마다 직급·인증직급·본인 NV·신규/유지·마감 시나리오)에 프리셋(80/80=대·소 각 80만 NV, 160/160, 300/300, 하프루비=대·소 각 150만 NV)을 적용해 부족분을 큰 쪽·작은 쪽 라인에 마감 규칙(1,000원 단위·1,000원=810NV·최소 1만 원)대로 채우고, 수당은 `closing-allowance.js`의 `estimateSales`·`estimateRank`를 그대로 쓴다. 실제 회원 데이터와 연결하지 않고 이 브라우저(`nrc.allowanceSim.v1`)에만 저장한다.
 
 ## 개발·배포 주의사항
 

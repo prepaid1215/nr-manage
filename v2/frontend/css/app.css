@@ -733,3 +733,19 @@ body:has(.cl-sec:fullscreen) .cl-float{display:none!important}
 .rc-ruby.rc-master{background:linear-gradient(135deg,#e6b8ff 0%,#9b3fd6 55%,#4b1479 100%);box-shadow:0 0 0 1px #3b0f5f,0 1px 3px rgba(59,15,95,.5)}
 .rc-ruby.rc-imperial{background:linear-gradient(135deg,#ffe27a 0%,#2b2f8f 45%,#0d1050 100%);box-shadow:0 0 0 2px #d4a017,0 1px 3px rgba(13,16,80,.6)}
 .rc-sym{font-size:11px;color:#d4a017;margin-right:3px;line-height:1}
+
+/* 수당 시뮬레이션(관리자 전용) */
+.sim-actions{display:flex;gap:6px;flex-wrap:wrap}.sim-actions button{width:auto;margin:0}
+.sim-totals{display:flex;gap:12px;flex-wrap:wrap;margin-top:10px}.sim-totals>div{flex:1 1 140px;background:#f7f9fc;border:1px solid #e3e8f2;border-radius:12px;padding:10px 14px}.sim-totals small{display:block;color:var(--muted)}.sim-totals b{font-size:20px}
+.sim-up{color:#178564}.sim-down{color:#d64545}.sim-warn{color:#b26b00}
+.sim-tree{overflow:auto;padding-bottom:8px}
+.sim-node{min-width:300px;margin-top:8px;border-left:3px solid #e1e5f0;padding-left:8px}.sim-node.selected>.sim-card{border-color:#ff2f87;box-shadow:0 0 0 2px #ffd0e4}
+.sim-card{background:#fff;border:1px solid #dfe3ee;border-radius:12px;padding:10px;display:grid;gap:8px}
+.sim-row{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}.sim-head{align-items:center}.sim-head button{width:auto;margin:0}
+.sim-name{flex:1 1 140px;font-weight:700}
+.sim-fields label{display:grid;gap:2px;font-size:12px;color:var(--muted);flex:1 1 110px}.sim-fields input,.sim-fields select{width:100%}
+.sim-result{display:grid;gap:2px;font-size:13px;background:#f7f9fc;border-radius:8px;padding:8px}.sim-cost{color:#6b7280}
+.sim-legs{display:flex;gap:10px;margin-top:8px;align-items:flex-start}.sim-leg{flex:1 0 320px;min-width:0}
+.sim-leg{border-top:2px dashed #cfd6e6;padding-top:6px}.sim-leg h5{margin:0 0 4px;font-size:13px}.sim-leg h5 small{color:var(--muted);font-weight:400}
+.sim-leg>button{width:auto;margin-top:8px}
+@media(max-width:700px){.sim-legs{flex-direction:column}.sim-leg{flex:1 1 auto;width:100%}}
