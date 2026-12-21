@@ -28,10 +28,20 @@ class DeviceControlTests(unittest.TestCase):
 
     def test_member_only_sees_own_devices_but_global_counts(self):
         self.db.return_value = [self.device,dict(self.device,id=JOB,owner_id=OTHER,device_name='Private PC')]
-        response = self.client.get('/devices')
+        with patch.object(service, '_worker_started', True), patch.object(service, 'configured', return_value=True), \
+                patch.object(service, 'RUN_BROWSER_WORKER', True):
+            response = self.client.get('/devices')
         self.assertEqual([d['device_name'] for d in response.json['devices']],['My PC'])
         self.assertEqual(response.json['summary'],dict(total=2,online=2))
+        self.assertEqual(response.json['cloudWorker'],dict(name='Railway 클라우드 수집기',online=True))
         self.assertNotIn('Private PC',response.text)
+
+    def test_cloud_worker_is_offline_when_browser_worker_is_disabled(self):
+        self.db.return_value = [self.device]
+        with patch.object(service, '_worker_started', True), patch.object(service, 'configured', return_value=True), \
+                patch.object(service, 'RUN_BROWSER_WORKER', False):
+            data = self.client.get('/devices').json
+        self.assertEqual(data['cloudWorker'],dict(name='Railway 클라우드 수집기',online=False))
 
     def test_admin_sees_all_and_revoked_is_never_online(self):
         self.admin.return_value = True

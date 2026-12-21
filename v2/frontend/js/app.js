@@ -1728,14 +1728,17 @@ async function runHomeCollection() {
 }
 let lastSharedDevicesError = "";
 let lastSharedDevicesSummary = null;
+let lastCloudWorkerOnline = false;
 async function loadSharedDevices() {
   lastSharedDevicesSummary = null;
+  lastCloudWorkerOnline = false;
   try {
     const data = await cloudApi("/devices");
     lastSharedDevicesError = "";
     if (data.summary) {
       lastSharedDevicesSummary = data.summary;
     }
+    lastCloudWorkerOnline = Boolean(data.cloudWorker?.online);
     return data.devices || [];
   } catch (err) {
     lastSharedDevicesError = friendlyError(err);
@@ -1743,11 +1746,15 @@ async function loadSharedDevices() {
     return loadSyncDevices();
   }
 }
-function setHeroPcBadge(online) {
+function setHeroPcBadge(online, cloudWorkerOnline = false) {
   const badge = $("heroPcBadge");
   if (!badge) return;
-  badge.classList.toggle("offline", !online);
-  badge.innerHTML = `<span class="dot"></span>${online ? "수집 PC 온라인" : "수집 PC 오프라인"}`;
+  const available = online || cloudWorkerOnline;
+  badge.classList.toggle("offline", !available);
+  const label = cloudWorkerOnline
+    ? online ? "수집 PC·Railway 온라인" : "Railway 클라우드 수집기 온라인"
+    : online ? "수집 PC 온라인" : "수집 PC 오프라인";
+  badge.innerHTML = `<span class="dot"></span>${label}`;
 }
 async function loadHomePcStatus() {
   const box = $("homePcStatus");
@@ -1756,18 +1763,18 @@ async function loadHomePcStatus() {
     const devices = await loadSharedDevices();
     if (lastSharedDevicesSummary) {
       const { total, online } = lastSharedDevicesSummary;
-      setHeroPcBadge(Boolean(online));
-      box.innerHTML = online
-        ? `<span class="device-dot online"></span><span>공유 수집 PC 온라인 ${online}대 · 지금 수집 가능</span>`
+      setHeroPcBadge(Boolean(online), lastCloudWorkerOnline);
+      box.innerHTML = online || lastCloudWorkerOnline
+        ? `<span class="device-dot online"></span><span>${online ? `공유 수집 PC 온라인 ${online}대` : "공유 수집 PC 오프라인"}${lastCloudWorkerOnline ? " · Railway 클라우드 수집기 온라인" : " · 지금 수집 가능"}</span>`
         : total
           ? `<span class="device-dot offline"></span><span>공유 수집 PC가 모두 오프라인입니다 · 요청은 대기 후 처리됩니다</span>`
           : `<span class="device-dot offline"></span><span>등록된 수집 PC가 없습니다</span>`;
       return;
     }
     const online = devices.filter(isDeviceOnline);
-    setHeroPcBadge(online.length > 0);
-    box.innerHTML = online.length
-      ? `<span class="device-dot online"></span><span>공유 수집 PC 온라인 ${online.length}대 · 지금 수집 가능</span>`
+    setHeroPcBadge(online.length > 0, lastCloudWorkerOnline);
+    box.innerHTML = online.length || lastCloudWorkerOnline
+      ? `<span class="device-dot online"></span><span>${online.length ? `공유 수집 PC 온라인 ${online.length}대` : "공유 수집 PC 오프라인"}${lastCloudWorkerOnline ? " · Railway 클라우드 수집기 온라인" : " · 지금 수집 가능"}</span>`
       : devices.length
         ? `<span class="device-dot offline"></span><span>공유 수집 PC가 모두 오프라인입니다 · 요청은 대기 후 처리됩니다</span>`
         : `<span class="device-dot offline"></span><span>등록된 수집 PC가 없습니다</span>`;
@@ -1785,23 +1792,21 @@ async function loadLocalStatus() {
     const nrcErrorBox = $("nrcError");
     if (lastSharedDevicesSummary) {
       const { total, online } = lastSharedDevicesSummary;
-      box.textContent = total
-        ? `공유 수집 PC ${total}대 · 현재 온라인 ${online}대`
-        : "등록된 수집 PC가 없습니다. ‘이 PC 등록’을 눌러 최초 설정해 주세요.";
+      box.textContent = `${total ? `공유 수집 PC ${total}대 · 현재 온라인 ${online}대` : "등록된 공유 수집 PC가 없습니다"}${lastCloudWorkerOnline ? " · Railway 클라우드 수집기 온라인" : ""}`;
     }
     const online = devices.filter(isDeviceOnline);
     if (!lastSharedDevicesSummary) box.textContent = devices.length
-      ? `공유 수집 PC ${devices.length}대 · 현재 온라인 ${online.length}대`
-      : "등록된 수집 PC가 없습니다. ‘이 PC 등록’을 눌러 최초 설정해 주세요.";
+      ? `공유 수집 PC ${devices.length}대 · 현재 온라인 ${online.length}대${lastCloudWorkerOnline ? " · Railway 클라우드 수집기 온라인" : ""}`
+      : `등록된 공유 수집 PC가 없습니다${lastCloudWorkerOnline ? " · Railway 클라우드 수집기 온라인" : " · ‘이 PC 등록’을 눌러 최초 설정해 주세요."}`;
     if (list)
-      list.innerHTML = devices.length
+      list.innerHTML = `${lastCloudWorkerOnline ? '<article class="schedule-item"><div><b>Railway 클라우드 수집기</b><small>온라인 · 승인된 클라우드 수집 작업 처리</small><small>공유 PC 등록 목록과 별도로 동작합니다.</small></div></article>' : ""}${devices.length
         ? devices
             .map(
               (device) =>
                 `<article class="schedule-item"><div><b>${safe(device.device_name)}</b><small>${device.revoked_at ? "등록 해제됨 · 수집 차단" : !device.collector_version ? "업데이트 필요 · 수집 대기" : isDeviceOnline(device) ? "온라인 · 수집 가능" : "오프라인"}</small><small>최근 확인: ${safe(new Date(device.last_seen_at).toLocaleString("ko-KR"))}</small><small>${device.collector_version ? `버전: ${safe(device.collector_version)}` : "구버전 · NRC Sync 업데이트 필요"}</small></div><button class="secondary compact" data-device-registration="${safe(device.id)}" data-device-name="${safe(device.device_name)}" data-enable="${Boolean(device.revoked_at)}" type="button">${device.revoked_at ? "다시 등록" : "등록 해제"}</button>${isDeviceOnline(device) ? "" : `<button class="secondary compact" data-device-delete="${safe(device.id)}" data-device-name="${safe(device.device_name)}" type="button">삭제</button>`}</article>`,
             )
             .join("")
-        : '<p class="help">관리할 수 있는 본인 PC가 없습니다. 관리자는 전체 PC를 관리할 수 있습니다.</p>';
+        : lastCloudWorkerOnline ? "" : '<p class="help">관리할 수 있는 본인 PC가 없습니다. 관리자는 전체 PC를 관리할 수 있습니다.</p>'}`;
     list?.querySelectorAll("[data-device-registration]").forEach((button) => {
       button.onclick = () => setDeviceRegistration(button);
     });
