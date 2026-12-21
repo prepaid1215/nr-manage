@@ -1183,7 +1183,7 @@ function setupMacSyncGuide() {
     }
   };
 }
-const CLOUD_SYNC = window.nrcTestConfig?.cloudUrl ?? "https://nrc-sync-cloud-sg.onrender.com";
+const CLOUD_SYNC = window.nrcTestConfig?.cloudUrl ?? "https://nr-manage-production.up.railway.app";
 function setupAdminToggle() {
   const heading = $("accountHeading");
   const wrap = $("adminToggleWrap");
