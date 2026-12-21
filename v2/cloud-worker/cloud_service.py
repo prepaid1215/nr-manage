@@ -286,7 +286,11 @@ def devices():
         visible = rows if admin else [row for row in rows if row["owner_id"] == user["id"]]
         online = sum(1 for row in rows if _is_online(row))
         return jsonify({"ok": True, "devices": visible, "isAdmin": admin,
-                        "summary": {"total": sum(not row.get("revoked_at") for row in rows), "online": online}})
+                        "summary": {"total": sum(not row.get("revoked_at") for row in rows), "online": online},
+                        "cloudWorker": {
+                            "name": "Railway 클라우드 수집기",
+                            "online": bool(_worker_started and configured() and RUN_BROWSER_WORKER),
+                        }})
     except PermissionError as exc:
         return jsonify({"ok": False, "message": str(exc)}), _auth_status(exc)
     except Exception as exc:
