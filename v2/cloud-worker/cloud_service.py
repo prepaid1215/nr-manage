@@ -40,7 +40,7 @@ APP_ORIGIN = next(iter(APP_ORIGINS))
 CLOVA_OCR_SECRET_KEY = os.getenv("CLOVA_OCR_SECRET_KEY", "")
 CLOVA_OCR_INVOKE_URL = os.getenv("CLOVA_OCR_INVOKE_URL", "")
 WORKER_ID = os.getenv("WORKER_ID", f"cloud-{uuid.uuid4().hex[:8]}")
-POLL_SECONDS = int(os.getenv("POLL_SECONDS", "4"))
+POLL_SECONDS = int(os.getenv("POLL_SECONDS", "300"))
 RUN_BROWSER_WORKER = os.getenv("RUN_BROWSER_WORKER", "false").lower() == "true"
 
 app = Flask(__name__)
