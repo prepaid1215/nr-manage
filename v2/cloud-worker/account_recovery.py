@@ -118,12 +118,13 @@ class SupabaseRecoveryStore:
             "result": result, "detail": {}})
 
 
-def create_recovery_blueprint(store, secret, origin):
+def create_recovery_blueprint(store, secret, origins):
+    allowed_origins = {origins} if isinstance(origins, str) else set(origins)
     bp = Blueprint("account_recovery", __name__, url_prefix="/account-recovery")
 
     @bp.before_request
     def validate_request():
-        if request.headers.get("Origin") not in (None, origin):
+        if request.headers.get("Origin") not in (None, *allowed_origins):
             raise RecoveryError("허용되지 않은 요청입니다.", 403)
         if request.content_length and request.content_length > 8192:
             raise RecoveryError("입력 내용이 너무 깁니다.", 413)

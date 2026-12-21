@@ -29,7 +29,14 @@ SUPABASE_URL = os.getenv("SUPABASE_URL", "https://ymagjzwebshfnjiisrao.supabase.
 SUPABASE_ANON_KEY = os.getenv("SUPABASE_ANON_KEY", "")
 SUPABASE_SERVICE_ROLE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
 ENCRYPTION_KEY = os.getenv("NRC_CREDENTIAL_ENCRYPTION_KEY", "")
-APP_ORIGIN = os.getenv("APP_ORIGIN", "https://prepaid1215.github.io")
+APP_ORIGINS = {
+    origin.strip().rstrip("/")
+    for origin in os.getenv(
+        "APP_ORIGIN", "https://prepaid1215.github.io"
+    ).split(",")
+    if origin.strip()
+}
+APP_ORIGIN = next(iter(APP_ORIGINS))
 CLOVA_OCR_SECRET_KEY = os.getenv("CLOVA_OCR_SECRET_KEY", "")
 CLOVA_OCR_INVOKE_URL = os.getenv("CLOVA_OCR_INVOKE_URL", "")
 WORKER_ID = os.getenv("WORKER_ID", f"cloud-{uuid.uuid4().hex[:8]}")
@@ -61,7 +68,7 @@ if os.getenv("NRC_TEST_SITE") == "true":
 
 app.register_blueprint(create_recovery_blueprint(
     SupabaseRecoveryStore(SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY),
-    SUPABASE_SERVICE_ROLE_KEY, APP_ORIGIN,
+    SUPABASE_SERVICE_ROLE_KEY, APP_ORIGINS,
 ))
 worker_state = {"running": False, "job_id": None, "message": "대기 중", "error": None}
 _wake_event = threading.Event()
@@ -74,7 +81,7 @@ def configured():
 
 def cors(response):
     origin = request.headers.get("Origin", "")
-    if origin == APP_ORIGIN:
+    if origin in APP_ORIGINS:
         response.headers["Access-Control-Allow-Origin"] = origin
         response.headers["Vary"] = "Origin"
         response.headers["Access-Control-Allow-Headers"] = "Authorization, Content-Type"
