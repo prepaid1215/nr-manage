@@ -25,7 +25,7 @@ from sync_version import COLLECTOR_VERSION
 
 SUPABASE_URL = "https://ymagjzwebshfnjiisrao.supabase.co"
 SUPABASE_KEY = "sb_publishable_odxxHbBufV-ZSFlVJ8xFiw_18hBVyJf"
-CLOUD_COORDINATOR = "https://nrc-sync-cloud-sg.onrender.com"
+CLOUD_COORDINATOR = "https://nr-manage-production.up.railway.app"
 DATA_DIR = (
     data_root() / "data"
     if getattr(sys, "frozen", False) or is_mac_install()
