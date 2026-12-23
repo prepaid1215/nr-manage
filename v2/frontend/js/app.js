@@ -1155,7 +1155,7 @@ async function organizationDashboard(targetOwner) {
 }
 const LOCAL_SYNC = "http://127.0.0.1:5050";
 const SYNC_DOWNLOAD =
-  "https://raw.githubusercontent.com/prepaid1215/nr-manage/ee0552f551297c98810f8018ebedd97c52485618/v2/sync-client/installer/NRCSync.exe";
+  "https://raw.githubusercontent.com/prepaid1215/nr-manage/a159bcc/v2/sync-client/installer/NRCSync.exe";
 // 맥은 EXE 대신 터미널 한 줄로 설치한다(v2/sync-client/mac/install.sh). iPad도 Mac으로 보이므로 터치 기기는 뺀다.
 const MAC_SYNC_INSTALL = "curl -fsSL https://raw.githubusercontent.com/prepaid1215/nr-manage/main/v2/sync-client/mac/install.sh | bash";
 const MAC_SYNC_UNINSTALL = "curl -fsSL https://raw.githubusercontent.com/prepaid1215/nr-manage/main/v2/sync-client/mac/uninstall.sh | bash";
