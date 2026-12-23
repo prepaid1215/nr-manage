@@ -1,14 +1,13 @@
 {
-    "sha256":  "3309a0770e857f277ccfd7f50c2e420aa13d44ec6ec24d17d96b05f364708277",
-    "bytes":  60062556,
-    "release":  2026121701,
-    "collectorVersion":  "20261217-session-1",
-    "scanner":  "Microsoft Defender Antivirus",
-    "scanType":  "CustomScan",
-    "scanCompletedAt":  "2026-12-16T11:34:43+09:00",
-    "candidateDetections":  0,
-    "engineVersion":  "1.1.26110.10",
-    "signatureVersion":  "1.467.3.0",
-    "signatureLastUpdated":  "2026-12-15T07:27:46+09:00",
-    "pythonTestsPassed":  139
+  "release": 2026122101,
+  "collectorVersion": "20261221-railway-1",
+  "sha256": "e608afe8e27eb29fb8b157bd23255576b8151088e9fd2de152d31fdf7192b6e2",
+  "bytes": 58051730,
+  "scanner": "ALYac Console (AYCon.exe)",
+  "scannerVersion": "2,5,15,1127",
+  "scanType": "CustomScanFile",
+  "scanCompletedAt": "2026-12-23T21:08:28.4675653+09:00",
+  "candidateDetections": 0,
+  "pythonTestsPassed": 29,
+  "note": "Microsoft Defender Antivirus was unavailable because ALYac was the active antivirus. The exact candidate was scanned by ALYac and detected 0 threats."
 }
