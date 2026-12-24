@@ -161,6 +161,7 @@ const loadFavSellers=async ownerId=>{const{data,error}=await supabase.from('fav_
 const addFavSeller=(ownerId,no,name)=>supabase.from('fav_sellers').insert({owner_id:ownerId,member_no:no,name});
 const delFavSeller=id=>supabase.from('fav_sellers').delete().eq('id',id);
 export async function customersPage(root,me,options){
+  root.classList.add("consumer-ui-host");
   root.innerHTML=`<section class="card"><details class="card home-nrc" id="customerActions"${localStorage.getItem('customerActionsOpen')==='1'?' open':''}><summary><div class="section-head"><div><h2>고객 관리</h2><p class="help">내 고객과 공유 허용된 팀 고객을 관리합니다.</p></div></div></summary><div class="customer-quick-actions"><button class="secondary compact" id="transferAdd">+ 신규개통양도</button><button class="secondary compact" id="repurchaseAdd">+ 재구매양도</button><button class="secondary compact" id="transferImport">📥 엑셀로 가져오기</button><button class="secondary compact" id="transferTemplate">📄 양식 다운로드</button><input id="transferImportFile" type="file" accept=".xlsx,.xls,.csv" hidden></div><p id="transferImportStatus" class="connection-status" hidden></p><div id="transferUndo" class="connection-status" hidden></div><details class="transfer-history"><summary>최근 양도 기록</summary><div id="transferList" class="transfer-list"></div></details></details><div class="view-tabs"><button class="active" data-scope="mine">내 고객</button><button data-scope="shared">공유 고객</button><button id="dueOnly">🔔 알림 대상만</button><button class="customer-add-quick" id="customerAdd" type="button">+ 고객 등록</button></div><div class="customer-tools"><input id="customerSearch" type="search" placeholder="이름·전화번호·회원번호 검색"><select id="customerNetwork"><option value="">전체 통신사</option><option>KT</option><option>LG U+</option><option>SKT</option><option>알뜰폰</option></select><select id="customerMonthlyPrice" aria-label="월 요금"><option value="">전체 월 요금</option><option value="30000">월 3만원 이하 (선불)</option></select></div><div id="customerSummary" class="org-summary"><article><span>표시 고객</span><b id="visibleCustomerCount"></b></article><button id="rechargeAlertSummary" type="button" aria-controls="customerList" aria-pressed="false"><span>충전 알림</span><b id="rechargeAlertCount"></b></button><article><span>KT / LG</span><b id="customerNetworkCounts"></b></article></div><div id="customerError" class="error"></div><div id="customerList" class="customer-list"></div></section><dialog id="customerDialog" class="customer-dialog"><form id="customerForm"><div class="dialog-head"><h2 id="customerTitle">고객 등록</h2><button id="customerClose" type="button">×</button></div><div class="customer-form"><input id="cId" type="hidden"><label>개통일<input id="cDate" type="date"></label><div class="full" id="sellerBlock"><div class="seller-row"><label>회원번호<input id="cMember" autocomplete="off" placeholder="매출자 회원번호 (예: 2893496 또는 *893496)"></label><label>매출자<input id="cSeller" placeholder="예: 주땡땡"></label></div><div class="fav-sellers-block"><div class="fav-header"><span>⭐ 자주 쓰는 매출자 (클릭시 즉시 입력)</span><button class="secondary compact" id="favSellerSave" type="button">현재 정보 저장</button></div><div id="favSellerList" class="fav-list"></div></div></div><label>고객명<input id="cName" required></label><label>전화번호<input id="cPhone" type="tel"></label><label>통신사<select id="cNetwork"><option value="">선택</option><option>KT</option><option>LG U+</option><option>SKT</option><option>알뜰폰</option></select></label><label>요금제<input id="cPlan" list="planList" autocomplete="off" placeholder="목록에서 고르거나 직접 입력"></label><datalist id="planList"></datalist><label>개통유형<select id="cType"><option>신규</option><option>번호이동</option><option>기기변경</option></select></label><label>개통방법<select id="cMethod"><option>플랫폼</option><option>앤스마트</option><option>지점방문</option></select></label><label>결제수단<select id="cPayment"><option value="">선택</option><option>현금</option><option>카드</option></select></label><label>유입경로<input id="cSource"></label><label class="full">메모<textarea id="cMemo" rows="3"></textarea></label></div><div class="customer-actions"><button class="secondary" id="customerCancel" type="button">취소</button><button class="primary" type="submit">저장</button></div></form></dialog><dialog id="amountDialog" class="customer-dialog small"><form id="amountForm"><div class="dialog-head"><h2 id="amountTitle">금액 입력</h2><button id="amountClose" type="button">×</button></div><p id="amountHint" class="help"></p><div id="amountCustomerBlock" hidden><label>고객 검색<input id="amountCustomerSearch" type="search" placeholder="이름·전화번호·회원번호로 검색"></label><div id="amountCustomerMatches" class="repurchase-matches"></div><p id="amountCustomerSelected" class="help"></p><button class="secondary compact" id="amountSkipCustomer" type="button">이름 없이 저장</button></div><label>날짜<input id="amountDate" type="date"></label><label>금액(원)<input id="amountValue" type="number" min="0" step="100"></label><label class="check"><input id="amountNpay" type="checkbox"> NPay로 결제됨 (링크페이 카드결제)</label><div class="customer-actions"><button class="secondary" id="amountSkip" type="button">건너뛰기</button><button class="primary" type="submit">저장</button></div></form></dialog><dialog id="repurchaseDialog" class="customer-dialog small"><div class="dialog-head"><h2>재구매 등록</h2><button id="repurchaseClose" type="button">×</button></div><label>전화번호 뒷자리<input id="repurchasePhone" inputmode="numeric" placeholder="예: 1234" maxlength="4"></label><div id="repurchaseMatches" class="repurchase-matches"></div><button class="secondary compact repurchase-skip" id="repurchaseSkip" type="button">번호 없이 입력</button><form id="repurchaseAmountForm" hidden><p id="repurchaseSelected" class="help"></p><label>날짜<input id="repurchaseDate" type="date"></label><label>재구매 금액(원)<input id="repurchaseValue" type="number" min="0" step="100" required></label><label class="check"><input id="repurchaseNpay" type="checkbox"> NPay로 결제됨 (링크페이 카드결제)</label><div class="customer-actions"><button class="secondary" id="repurchaseBack" type="button">다시 검색</button><button class="primary" type="submit">저장</button></div></form></dialog>`;
   const $=id=>document.getElementById(id),dialog=$('customerDialog'),amountDialog=$('amountDialog'),repurchaseDialog=$('repurchaseDialog'),viewOwner=options?.viewOwner||null;let rows=[],scope='mine',alertView=null,repurchaseTarget=null;
   $('customerActions').addEventListener('toggle',e=>{try{localStorage.setItem('customerActionsOpen',e.target.open?'1':'0')}catch{}});
@@ -390,7 +391,22 @@ export async function customersPage(root,me,options){
       ? `<a class="customer-plan-sms" href="${esc(planOfferUrl)}">396 안내 문자</a>`
       : `<button class="customer-plan-sms" type="button" disabled>396 안내 문자 <small>${savedPlanMessage === null ? '문구 불러오는 중' : '개통번호 확인 필요'}</small></button>`;
     const smsUrl = due?.alert && smsPhone ? rechargeSmsUrl(r.owner_id === me.id ? me.id : null, smsPhone, due.date) : "";
-    return`<article class="customer-item${showPlanOffer?' has-plan-offer':''}"><button class="customer-main" data-edit="${esc(r.id)}"><b>${esc(r.name)} ${due?`<i class="due-pill ${due.alert?'alert':''}">${due.label}</i>`:''}</b><small>개통 ${esc(phone(r.phone)||'-')} · 연락 ${esc(phone(r.contact_phone)||'-')} · ${esc(r.network||'통신사 미지정')} ${esc(r.plan||'')}${r.payment_method?` · <i class="payment-pill ${r.payment_method==='카드'?'card':'cash'}">${esc(r.payment_method)}</i>`:''}</small><small>${due?`충전예정 ${due.date}`:'개통일 미입력'} · ${r.owner_id===me.id?'내 고객':'공유 고객'}${visitLabel(r)?` · ${esc(visitLabel(r))}`:''}</small>${r.memo?`<span>${esc(r.memo)}</span>`:''}</button>${showPlanOffer?planOffer:''}${smsUrl?`<a class="customer-sms" href="${esc(smsUrl)}"><span>충전 요청 문자<br><small>${esc(phone(smsPhone))}</small></span></a>`:''}${r.owner_id===me.id?`<button class="customer-delete" data-delete="${esc(r.id)}">삭제</button>`:''}</article>`;
+    const isMine = r.owner_id === me.id;
+    return `<article class="customer-item${showPlanOffer ? ' has-plan-offer' : ''}">
+      <button class="customer-main" data-edit="${esc(r.id)}" type="button">
+        <b>${esc(r.name)} ${due ? `<i class="due-pill ${due.alert ? 'alert' : ''}">${due.label}</i>` : ''}</b>
+        <small>개통 ${esc(phone(r.phone) || '-')} · 연락 ${esc(phone(r.contact_phone) || '-')}</small>
+      </button>
+      <div class="customer-meta">
+        <span class="customer-network ${r.network === 'KT' ? 'kt' : r.network === 'LG U+' ? 'lg' : ''}">${esc(r.network || '통신사 미지정')}</span>
+        <span class="customer-plan">${esc(r.plan || '요금제 미입력')}</span>
+        <span class="customer-date">개통 ${esc(r.activation_date || '-')}</span>
+        <span class="customer-owner">${isMine ? '내 고객' : '공유 고객'}${visitLabel(r) ? ` · ${esc(visitLabel(r))}` : ''}</span>
+        ${r.payment_method ? `<span class="payment-pill ${r.payment_method === '카드' ? 'card' : 'cash'}">${esc(r.payment_method)}</span>` : ''}
+        ${r.memo ? `<span class="customer-memo">${esc(r.memo)}</span>` : ''}
+      </div>
+      <div class="customer-card-actions">${showPlanOffer ? planOffer : ''}${smsUrl ? `<a class="customer-sms" href="${esc(smsUrl)}"><span>충전 요청 문자<br><small>${esc(phone(smsPhone))}</small></span></a>` : ''}${isMine ? `<button class="customer-delete" data-delete="${esc(r.id)}" type="button">삭제</button>` : ''}</div>
+    </article>`;
   };
 
   const render = () => {
@@ -422,17 +438,36 @@ export async function customersPage(root,me,options){
     $('dueOnly').setAttribute('aria-pressed', alertView === 'due');
 
     const renderMatch = (match) => renderCustomer(match, monthlyPriceLimit > 0);
+    const listHead = '<div class="customer-list-head" aria-hidden="true"><span>소비자 / 연락처</span><span>통신망 · 요금제 · 개통일</span><span>관리</span></div>';
     $('customerList').innerHTML = grouped
       ? rechargeDays.map(day => {
           const group = recharge.filter(({ due }) => due.diff === day);
           return `<h3 class="customer-recharge-day">D-${day} · ${group.length}명</h3>${group.map(renderMatch).join('')}`;
         }).join('')
-      : shown.length ? shown.map(renderMatch).join('') : '<p class="help">표시할 고객이 없습니다.</p>';
+      : shown.length ? listHead + shown.map(renderMatch).join('') : '<p class="help">표시할 고객이 없습니다.</p>';
 
     root.querySelectorAll('[data-edit]').forEach(button => button.onclick = () => open(rows.find(r => r.id === button.dataset.edit)));
     root.querySelectorAll('[data-delete]').forEach(button => button.onclick = () => remove(button.dataset.delete));
   };
-  const enhanceCards=()=>root.querySelectorAll('.customer-item:not([data-enhanced])').forEach(card=>{card.dataset.enhanced='1';const id=card.querySelector('[data-edit]')?.dataset.edit,row=rows.find(item=>item.id===id);if(!row)return;const contract=contractInfo(row),main=card.querySelector('.customer-main');if(contract)main.insertAdjacentHTML('beforeend',`<small class="contract-pill ${contract.alert?'alert':''}">${contract.label} · ${contract.date}</small>`);card.insertAdjacentHTML('afterbegin',`<button class="customer-vcard" type="button" aria-label="연락처 저장">📇<span>연락처 저장</span></button>`);if(row.owner_id===me.id)card.insertAdjacentHTML('beforeend',`<button class="customer-status ${row.status==='해지'?'stopped':''}" type="button">${row.status||'사용중'}</button>`);card.querySelector('.customer-vcard').onclick=()=>saveVcard(row);const status=card.querySelector('.customer-status');if(status)status.onclick=async()=>{const next=row.status==='해지'?'사용중':'해지',result=await supabase.from('customers').update({status:next,updated_at:new Date().toISOString()}).eq('id',row.id);if(result.error)$('customerError').textContent=result.error.message;else load()}});
+  const enhanceCards = () => root.querySelectorAll('.customer-item:not([data-enhanced])').forEach(card => {
+    card.dataset.enhanced = '1';
+    const id = card.querySelector('[data-edit]')?.dataset.edit;
+    const row = rows.find(item => item.id === id);
+    if (!row) return;
+    const contract = contractInfo(row);
+    const actions = card.querySelector('.customer-card-actions');
+    if (contract) card.querySelector('.customer-meta')?.insertAdjacentHTML('beforeend', `<span class="contract-pill ${contract.alert ? 'alert' : ''}">${contract.label} · ${contract.date}</span>`);
+    actions?.insertAdjacentHTML('afterbegin', `<button class="customer-vcard" type="button" aria-label="연락처 저장">📇<span>연락처 저장</span></button>`);
+    if (row.owner_id === me.id) actions?.insertAdjacentHTML('beforeend', `<button class="customer-status ${row.status === '해지' ? 'stopped' : ''}" type="button">${row.status || '사용중'}</button>`);
+    card.querySelector('.customer-vcard').onclick = () => saveVcard(row);
+    const status = card.querySelector('.customer-status');
+    if (status) status.onclick = async () => {
+      const next = row.status === '해지' ? '사용중' : '해지';
+      const result = await supabase.from('customers').update({ status: next, updated_at: new Date().toISOString() }).eq('id', row.id);
+      if (result.error) $('customerError').textContent = result.error.message;
+      else load();
+    };
+  });
   new MutationObserver(enhanceCards).observe($('customerList'),{childList:true});
   let centerListLoaded=false;const fillCenterList=()=>{if(centerListLoaded)return;centerListLoaded=true;let store=null;try{store=localStorage}catch{}const show=names=>{const list=document.getElementById('visitBranchList');if(list)list.innerHTML=names.map(n=>`<option value="${esc(n)}"></option>`).join('')};loadCenterNames({storage:store,onUpdate:show}).then(show)};
   const syncChoices=()=>{dialog.querySelectorAll('[data-choice]').forEach(group=>group.querySelectorAll('button').forEach(button=>button.classList.toggle('active',button.dataset.value===$(group.dataset.choice).value)));const branchField=$('visitBranchField');if(branchField){branchField.hidden=!showsVisitBranch($('cMethod').value);if(!branchField.hidden)fillCenterList()}};
