@@ -1,6 +1,6 @@
 import { customerRowDialogs, mountCharcoalDialogs } from "./charcoal-ui.js?v=20261224-2";
-import { mountRechargeTools, rechargeSmsMessage, rechargeSmsUrl } from "./recharge-tools.js?v=20261224-2";
-import { defaultPlan396Message, plan396SmsUrl } from "./sms.js?v=20261211-14";
+import { loadRechargeAccount, mountRechargeTools, rechargeSmsMessage } from "./recharge-tools.js?v=20261225-1";
+import { defaultPlan396Message, plan396SmsUrl, smsUrl } from "./sms.js?v=20261211-14";
 import{supabase}from'./supabase.js?v=20260829-34';
 import{showsVisitBranch,visitBranchPatch,isMissingBranchColumn,memoWithBranch,visitLabel,loadCenterNames}from'./customer-visit.js?v=20261128-5';
 const CLOUD_SYNC=window.nrcTestConfig?.cloudUrl??'https://nrc-sync-cloud-sg.onrender.com';
@@ -606,9 +606,22 @@ export async function customersPage(root,me,options){
     if (button.hasAttribute("data-message")) {
       const date = dueInfo(row.activation_date)?.date;
       if (!date) return;
-      const ownerId = row.owner_id === me.id ? me.id : null;
-      return showPreview("충전 안내 문자 미리보기", rechargeSmsMessage(ownerId, date),
-        "문자 앱이 열리면 전송 버튼은 직접 눌러 주세요.", rechargeSmsUrl(ownerId, row.phone, date));
+      const ownerId = !viewOwner && row.owner_id === me.id ? me.id : null;
+      const errorBox = $("customerError");
+      errorBox.textContent = "";
+      button.disabled = true;
+      try {
+        const account = await loadRechargeAccount(ownerId);
+        if (!screen.isConnected) return;
+        const message = rechargeSmsMessage(date, account);
+        showPreview("충전 안내 문자 미리보기", message,
+          "문자 앱이 열리면 전송 버튼은 직접 눌러 주세요.", smsUrl(row.phone.trim(), message));
+      } catch {
+        errorBox.textContent = "계좌 정보를 불러오지 못했습니다. 잠시 후 문자 미리보기를 다시 열어 주세요.";
+      } finally {
+        button.disabled = false;
+      }
+      return;
     }
     if (row.owner_id !== me.id || viewOwner) return;
     if (button.hasAttribute("data-more")) return openRowMenu(button, row);
@@ -660,7 +673,6 @@ export async function customersPage(root,me,options){
   const importedRow=p=>({owner_id:me.id,activation_date:new Date().toISOString().slice(0,10),name:p.name||'이름 미상',phone:p.phone||null,contact_phone:p.contact_phone||null,network:p.network||null,plan:p.plan||null,activation_type:p.activation_type,subscription_type:p.subscription_type,activation_method:'플랫폼',source:'메인블로그',manager:me.name||null,process_no:p.process_no||null,status:'사용중'});
   dialog.querySelectorAll('[data-choice] button').forEach(button=>button.onclick=()=>{const group=button.closest('[data-choice]');$(group.dataset.choice).value=button.dataset.value;syncChoices()});
   const exportRows=()=>rows.filter(row=>scope==='mine'?row.owner_id===me.id:row.owner_id!==me.id);
-  root.querySelector(".recharge-tools")?.addEventListener("accountchange", render);
   if(!viewOwner)$('cycleDays').onchange=()=>{rechargeCycleDays=Math.min(366,Math.max(1,Math.trunc(Number($('cycleDays').value)||30)));localStorage.setItem('nrc-recharge-cycle',String(rechargeCycleDays));root.querySelector('.recharge-tools')?.dispatchEvent(new Event('cyclechange'));render()};
   if(!viewOwner)$('exportVcf').onclick=()=>{const content=exportRows().map(row=>`BEGIN:VCARD\r\nVERSION:3.0\r\nFN:${contactName(row)}\r\n${vcardPhoneLines(row)}\r\nNOTE:${vcardNote(row)}\r\nEND:VCARD`).join('\r\n');download('NRC-고객연락처.vcf',content,'text/vcard;charset=utf-8')};
   if(!viewOwner)$('exportCsv').onclick=()=>{const fields=[['name','고객명'],['phone','개통번호'],['contact_phone','연락가능번호'],['member_no','회원번호'],['network','통신사'],['plan','요금제'],['activation_date','개통일'],['status','상태'],['manager','담당'],['memo','메모']],quote=value=>`"${String(value??'').replace(/"/g,'""')}"`,csv='\uFEFF'+[fields.map(x=>quote(x[1])).join(','),...exportRows().map(row=>fields.map(x=>quote(row[x[0]])).join(','))].join('\r\n');download('NRC-고객목록.csv',csv,'text/csv;charset=utf-8')};

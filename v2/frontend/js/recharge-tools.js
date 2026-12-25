@@ -1,5 +1,4 @@
 import { supabase } from "./supabase.js?v=20260829-34";
-import { smsUrl } from "./sms.js?v=20261211-14";
 
 const cloudUrl = window.nrcTestConfig ? "" : "https://nrc-sync-cloud-sg.onrender.com";
 const accountKey = userId => `nrc-recharge-account:${userId}`;
@@ -27,13 +26,46 @@ async function readyRechargeWorker() {
   }
 }
 
-function accountFor(userId) {
+function legacyAccount(userId) {
   try { return JSON.parse(localStorage.getItem(accountKey(userId))) || {}; }
   catch { return {}; }
 }
 
-export function rechargeSmsMessage(userId, date) {
-  const { bank, number, holder } = accountFor(userId);
+function removeLegacyAccount(userId) {
+  try { localStorage.removeItem(accountKey(userId)); } catch {}
+}
+
+const accountFields = ["bank", "number", "holder"];
+const accountDetails = (values) => Object.fromEntries(
+  accountFields.map((field) => [field, typeof values[field] === "string" ? values[field].trim() : ""]),
+);
+const validAccount = ({ bank, number, holder }) =>
+  [bank, number, holder].every(value => value.length > 0 && value.length <= 40) &&
+  /^[0-9 -]+$/.test(number) && /[0-9]/.test(number);
+
+export async function loadRechargeAccount(userId) {
+  if (!userId) return null;
+  const read = () => supabase.from("recharge_accounts").select("bank,number,holder")
+    .eq("owner_id", userId).maybeSingle();
+  let { data, error } = await read();
+  if (error) throw error;
+  if (!data) {
+    const local = accountDetails(legacyAccount(userId));
+    if (!validAccount(local)) return null;
+    // Another device may already have saved or cleared the account.
+    const imported = await supabase.from("recharge_accounts").upsert(
+      { owner_id: userId, ...local }, { onConflict: "owner_id", ignoreDuplicates: true },
+    );
+    if (imported.error) throw imported.error;
+    ({ data, error } = await read());
+    if (error) throw error;
+  }
+  if (data) removeLegacyAccount(userId);
+  return data?.bank ? data : null;
+}
+
+export function rechargeSmsMessage(date, account) {
+  const { bank, number, holder } = account || {};
   const lines = [
     "안녕하세요. 앤텔레콤입니다.",
     "선불폰 요금 충전 안내드립니다.",
@@ -42,10 +74,6 @@ export function rechargeSmsMessage(userId, date) {
   if (bank && number && holder) lines.push("", `입금 계좌 ${bank} ${number}`, `예금주 ${holder}`);
   lines.push("", "이미 충전하셨다면 이 문자는 확인만 부탁드립니다. 감사합니다.");
   return lines.join("\n");
-}
-
-export function rechargeSmsUrl(userId, phone, date, agent = navigator.userAgent) {
-  return smsUrl(phone, rechargeSmsMessage(userId, date), agent);
 }
 
 export async function disableRechargePush() {
@@ -71,7 +99,7 @@ export function mountRechargeTools(anchor, userId, cycleDays, showSuccess) {
           <label>계좌번호<input name="number" inputmode="numeric" maxlength="40" placeholder="계좌번호 입력"></label>
           <label>예금주<input name="holder" maxlength="40" placeholder="예금주 입력"></label>
         </div>
-        <div class="settingsfooter"><span class="muted" aria-live="polite" data-account-status>이 기기에 저장됩니다.</span><button type="submit" class="primary">계좌 저장</button></div>
+        <div class="settingsfooter"><span class="muted" aria-live="polite" data-account-status>계좌 정보를 불러오는 중입니다.</span><button type="submit" class="primary">계좌 저장</button></div>
       </form>
       <section class="settingscard">
         <div class="flex between"><h3>내 충전 알림</h3><label class="muted switch-label"><input type="checkbox" role="switch" data-allow><span>알림 받기</span></label></div>
@@ -112,28 +140,59 @@ export function mountRechargeTools(anchor, userId, cycleDays, showSuccess) {
     };
   }
   const supported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
-  const account = accountFor(userId);
-  for (const field of ["bank", "number", "holder"]) form.elements[field].value = account[field] || "";
-  form.onsubmit = event => {
-    event.preventDefault();
-    const values = Object.fromEntries([...new FormData(form)].map(([name, value]) => [name, value.trim()]));
-    const count = Object.values(values).filter(Boolean).length;
-    const feedback = tools.querySelector("[data-account-status]");
-    if (count > 0 && count < 3) { feedback.textContent = "은행명, 계좌번호, 예금주를 모두 입력해 주세요."; return; }
-    if (count && (!/^[0-9 -]+$/.test(values.number) || !/[0-9]/.test(values.number))) {
-      feedback.textContent = "계좌번호는 숫자와 하이픈으로 입력해 주세요.";
-      return;
-    }
+  const accountFeedback = form.querySelector("[data-account-status]");
+  const accountButton = form.querySelector('button[type="submit"]');
+  const setAccountBusy = (busy) => {
+    for (const field of accountFields) form.elements[field].disabled = busy;
+    accountButton.disabled = busy;
+  };
+  const accountHint = "같은 계정으로 로그인한 기기에서 사용할 수 있습니다.";
+  const initialLoad = async () => {
+    setAccountBusy(true);
     try {
-      localStorage.setItem(accountKey(userId), JSON.stringify(values));
+      const account = await loadRechargeAccount(userId);
+      for (const field of accountFields) form.elements[field].value = account?.[field] || "";
+      accountFeedback.textContent = accountHint;
     } catch {
-      feedback.textContent = "이 기기에 계좌를 저장하지 못했습니다.";
+      const local = accountDetails(legacyAccount(userId));
+      for (const field of accountFields) form.elements[field].value = local[field];
+      accountFeedback.textContent = "계정의 계좌 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.";
+    } finally {
+      setAccountBusy(false);
+    }
+  };
+  void initialLoad();
+  form.onsubmit = async event => {
+    event.preventDefault();
+    const values = accountDetails(Object.fromEntries(new FormData(form)));
+    const count = Object.values(values).filter(Boolean).length;
+    if (count > 0 && count < 3) {
+      accountFeedback.textContent = "은행명, 계좌번호, 예금주를 모두 입력해 주세요.";
       return;
     }
-    feedback.textContent = count ? "입금 계좌를 저장했습니다." : "저장된 입금 계좌를 지웠습니다.";
-    tools.dispatchEvent(new Event("accountchange"));
-    showSuccess?.(count ? "계좌 저장이 완료되었습니다." : "계좌 삭제가 완료되었습니다.",
-      count ? "등록한 계좌가 충전 안내 문자에 자동으로 입력됩니다." : "저장된 입금 계좌를 지웠습니다.");
+    if (count && !validAccount(values)) {
+      accountFeedback.textContent = "각 항목은 40자 이내로 입력해 주세요. 계좌번호에는 숫자와 하이픈을 사용할 수 있습니다.";
+      return;
+    }
+    setAccountBusy(true);
+    try {
+      // Keep a cleared row so stale browser data cannot restore a deleted account.
+      const details = count ? values : { bank: null, number: null, holder: null };
+      const { error } = await supabase.from("recharge_accounts").upsert(
+        { owner_id: userId, ...details }, { onConflict: "owner_id" },
+      );
+      if (error) throw error;
+      removeLegacyAccount(userId);
+      accountFeedback.textContent = count ? accountHint : "계정에 저장된 입금 계좌를 지웠습니다.";
+      if (tools.isConnected) showSuccess?.(
+        count ? "계좌 저장이 완료되었습니다." : "계좌 삭제가 완료되었습니다.",
+        accountFeedback.textContent,
+      );
+    } catch {
+      accountFeedback.textContent = "계정에 변경 사항을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.";
+    } finally {
+      setAccountBusy(false);
+    }
   };
   if (!supported) {
     enable.disabled = allow.disabled = test.disabled = true;
