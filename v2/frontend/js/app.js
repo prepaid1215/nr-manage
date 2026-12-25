@@ -9,7 +9,7 @@ import {
 import {
   installRecoveryUi, signupQuiz, saveSignupQuiz, mountRecoverySettings, enforcePasswordChange,
 } from "./account-recovery.js?v=20261108-1";
-import { customersPage } from "./customers.js?v=20261224-1";
+import { customersPage } from "./customers.js?v=20261224-3";
 import { disableRechargePush } from "./recharge-tools.js?v=20261211-14";
 import { activityPage } from "./activity.js?v=20260916-4";
 import {
@@ -531,6 +531,7 @@ async function show(page, options) {
   const eduSub = document.querySelector("#topNav .nav-sub");
   if (eduSub) eduSub.classList.toggle("open", page === "education");
   $("content").classList.toggle("home-view", page === "home");
+  $("content").classList.toggle("consumer-ui-host", page === "customers");
   $("editHomeBtn").hidden = page !== "home";
   if (page === "home") return home();
   if (page === "customers") return customersPage($("content"), me, options);
@@ -2400,6 +2401,12 @@ $("loginForm").onsubmit = async (e) => {
   }
 };
 $("refreshBtn").onclick = () => show("home");
+$("themeToggle").onclick = () => {
+  const dark = document.body.classList.toggle("dark");
+  $("themeToggle").setAttribute("aria-pressed", String(dark));
+  $("themeToggle").setAttribute("aria-label", dark ? "라이트 모드 켜기" : "다크 모드 켜기");
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#121212" : "#1d1d1f");
+};
 if (!supabase) {
   $("loginView").hidden = false;
   $("loginError").textContent = "Supabase publishable key 설정이 필요합니다.";
