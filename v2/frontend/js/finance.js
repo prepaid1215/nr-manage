@@ -1,3 +1,4 @@
+import { dailyPanel, mountCharcoalDialogs, mountClosingCalendar } from "./charcoal-ui.js?v=20261224-2";
 import { ranks, estimateSales, estimateRank, rdSalesNvLimit } from "./closing-allowance.js?v=20261212-8";
 import { supabase } from "./supabase.js?v=20260829-34";
 import { localDate } from "./date.js?v=20260829-25";
@@ -35,7 +36,7 @@ async function roundSources(me, year, month) {
     metric: final.data.find(r => r.user_id===codes[i] && closingRound(r.metric_date)===round),
   });
 }
-export async function closingPage(root, me) {
+export async function closingPage(root, me, openCustomerAction) {
   // 칸은 서브코드(회원번호+1, +2)로 구분하고, "대실적/소실적" 이름은 두 값을 비교해 큰 쪽·작은 쪽에 붙인다(값에 따라 바뀜).
   const baseNo = Number(String(me.member_no || "").replace(/[^0-9]/g, ""));
   // 이름 끝 표시 방식: ab = (A)/(B), code = (서브회원번호), both = (A/서브회원번호). 선택은 이 브라우저에 저장한다.
@@ -54,25 +55,9 @@ export async function closingPage(root, me) {
     },
     sub1 = (prefix) => `${prefix} 서브1${codeOf(1)}`,
     sub2 = (prefix) => `${prefix} 서브2${codeOf(2)}`;
-  root.innerHTML = `<div class="view-tabs closing-tabs"><button class="active" data-closing-view="daily" type="button">일일 마감</button><button data-closing-view="monthly" type="button">월 마감매출</button></div><div id="monthlyClosing" hidden><section class="card"><div class="section-head"><div><h2>마감매출</h2><p class="help">월별 1~4차 매출과 직급마감을 저장합니다.</p></div><div class="period-pick"><select id="closingLabelStyle" title="칸 이름에 붙는 표시 방식"><option value="both"${labelStyle === "both" ? " selected" : ""}>이름: A·B + 번호</option><option value="ab"${labelStyle === "ab" ? " selected" : ""}>이름: A·B</option><option value="code"${labelStyle === "code" ? " selected" : ""}>이름: 서브회원번호</option></select><input id="closingYear" type="number" value="${yearNow}"><select id="closingMonth">${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}" ${i + 1 === monthNow ? "selected" : ""}>${i + 1}월</option>`).join("")}</select></div></div></section><form id="closingForm"><section class="card finance-rounds">${[1, 2, 3, 4].map((round) => `<article><h2>${round}차</h2><label>${sub1("자동매출")}<input data-field="auto_sales_a" data-round="${round}" type="number" min="0" value="0"></label><label>${sub2("자동매출")}<input data-field="auto_sales_b" data-round="${round}" type="number" min="0" value="0"></label><label>${sub1("마감매출")}<input data-field="closing_sales_a" data-round="${round}" type="number" min="0" value="0"></label><label>${sub2("마감매출")}<input data-field="closing_sales_b" data-round="${round}" type="number" min="0" value="0"></label><label>요금카드매출<input data-field="card_sales" data-round="${round}" type="number" min="0" value="0"></label>${rankFields.map((field, index) => `<label>${codeNames[index]} 직급마감<select data-field="${field}" data-round="${round}"><option value="">-</option>${ranks.map(v => `<option>${v}</option>`).join("")}</select><small class="help" data-rank-code="${index}" data-rank-source="${round}"></small></label>`).join("")}</article>`).join("")}</section><p class="help" id="closingAutoNote"></p><section class="finance-total"><span>이 달 마감매출</span><b id="closingTotal">0원</b></section><button class="primary" type="submit">전체 저장</button><div id="closingError" class="error"></div></form><section class="card"><h2>연간 요약</h2><div id="closingAnnual" class="annual-table-wrap"></div></section><section class="card"><h2>월마감 양식 만들기</h2><p class="help">위에서 고른 연/월 기준으로, 이번 달 개통 고객을 통신사·개통방법·가입유형으로 집계합니다.</p><button class="primary" id="makeMonthlyClose" type="button">양식 만들기</button><div id="monthlyCloseError" class="error"></div><pre id="monthlyClosePreview" class="daily-close-preview">연/월을 고르고 양식 만들기를 눌러주세요.</pre><div class="daily-close-actions"><button class="secondary" id="copyMonthlyClose" type="button">📋 복사하기</button><button class="secondary" id="downloadMonthlyClose" type="button" hidden>💾 JSON 다운로드</button></div><div id="monthlyCloseStatus" class="connection-status" hidden></div></section></div><div id="dailyClosing">
-<section class="card daily-panel">
- <div class="daily-top">
-  <div class="daily-title"><h2>일일 마감</h2>
-   <div class="daily-date"><button id="dailyPrev" type="button" aria-label="전날">‹</button><label class="sr-only" for="dailyCloseDate">마감 날짜</label><input id="dailyCloseDate" type="date" value="${localDate()}"><button id="dailyNext" type="button" aria-label="다음날">›</button></div>
-  </div>
-  <button class="primary daily-copy" id="copyDailyClose" type="button">마감 복사</button>
- </div>
- <div class="daily-summary" aria-live="polite">
-  <div class="daily-stat"><div class="stat-label"><span>신규개통 양도</span><span class="daily-count" id="dailyNewCount">—</span></div><div class="stat-value"><span id="dailyNewAmount">0</span><small>원</small></div></div>
-  <div class="daily-stat"><div class="stat-label"><span>재충전 양도</span><span class="daily-count" id="dailyRechargeCount">—</span></div><div class="stat-value"><span id="dailyRechargeAmount">0</span><small>원</small></div></div>
-  <div class="daily-stat total"><div class="stat-label"><span>총 마감 금액</span><span class="daily-count" id="dailyNetworkSummary">K망 0 · L망 0</span></div><div class="stat-value"><span id="dailyTotalAmount">0</span><small>원</small></div></div>
- </div>
- <div class="daily-close-form"><label>현재요금잔액 (비워두면 전날 잔액에서 자동 차감)<input id="dailyBalance" type="number" min="0" placeholder="처음 한 번만 직접 입력하세요"></label><button class="primary" id="makeDailyClose" type="button">마감 내역 만들기</button></div>
- <p class="connection-status">K망/L망 개통 대수는 고객 관리의 개통일과 통신사를 기준으로, 신규개통·재충전 금액은 활동 기록을 기준으로 자동 집계됩니다.</p>
- <div id="dailyCloseError" class="error"></div>
-</section>
-<section class="card daily-preview-panel"><h2>마감 보고 미리보기</h2><pre id="dailyClosePreview" class="daily-close-preview">날짜를 선택하고 마감 내역 만들기를 눌러주세요.</pre><div class="daily-close-actions"><button class="secondary" id="calendarDailyClose" type="button">캘린더 파일 저장</button></div><details class="daily-records"><summary>최근 양도 기록 <span class="muted" id="dailyRecordCount">0건</span></summary><div class="tablewrap"><table><thead><tr><th>소비자명</th><th>구분</th><th>처리일</th><th>금액</th></tr></thead><tbody id="dailyRows"><tr><td colspan="4" class="muted">마감 날짜를 선택해 주세요.</td></tr></tbody></table></div></details><div id="dailyCloseStatus" class="connection-status" hidden></div></section>
-</div>`;
+  root.innerHTML = `<div class="view-tabs closing-tabs"><button class="active" data-closing-view="daily" type="button">일일 마감</button><button data-closing-view="monthly" type="button">월 마감매출</button></div><div id="monthlyClosing" hidden><section class="card"><div class="section-head"><div><h2>마감매출</h2><p class="help">월별 1~4차 매출과 직급마감을 저장합니다.</p></div><div class="period-pick"><select id="closingLabelStyle" title="칸 이름에 붙는 표시 방식"><option value="both"${labelStyle === "both" ? " selected" : ""}>이름: A·B + 번호</option><option value="ab"${labelStyle === "ab" ? " selected" : ""}>이름: A·B</option><option value="code"${labelStyle === "code" ? " selected" : ""}>이름: 서브회원번호</option></select><input id="closingYear" type="number" value="${yearNow}"><select id="closingMonth">${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}" ${i + 1 === monthNow ? "selected" : ""}>${i + 1}월</option>`).join("")}</select></div></div></section><form id="closingForm"><section class="card finance-rounds">${[1, 2, 3, 4].map((round) => `<article><h2>${round}차</h2><label>${sub1("자동매출")}<input data-field="auto_sales_a" data-round="${round}" type="number" min="0" value="0"></label><label>${sub2("자동매출")}<input data-field="auto_sales_b" data-round="${round}" type="number" min="0" value="0"></label><label>${sub1("마감매출")}<input data-field="closing_sales_a" data-round="${round}" type="number" min="0" value="0"></label><label>${sub2("마감매출")}<input data-field="closing_sales_b" data-round="${round}" type="number" min="0" value="0"></label><label>요금카드매출<input data-field="card_sales" data-round="${round}" type="number" min="0" value="0"></label>${rankFields.map((field, index) => `<label>${codeNames[index]} 직급마감<select data-field="${field}" data-round="${round}"><option value="">-</option>${ranks.map(v => `<option>${v}</option>`).join("")}</select><small class="help" data-rank-code="${index}" data-rank-source="${round}"></small></label>`).join("")}</article>`).join("")}</section><p class="help" id="closingAutoNote"></p><section class="finance-total"><span>이 달 마감매출</span><b id="closingTotal">0원</b></section><button class="primary" type="submit">전체 저장</button><div id="closingError" class="error"></div></form><section class="card"><h2>연간 요약</h2><div id="closingAnnual" class="annual-table-wrap"></div></section><section class="card"><h2>월마감 양식 만들기</h2><p class="help">위에서 고른 연/월 기준으로, 이번 달 개통 고객을 통신사·개통방법·가입유형으로 집계합니다.</p><button class="primary" id="makeMonthlyClose" type="button">양식 만들기</button><div id="monthlyCloseError" class="error"></div><pre id="monthlyClosePreview" class="daily-close-preview">연/월을 고르고 양식 만들기를 눌러주세요.</pre><div class="daily-close-actions"><button class="secondary" id="copyMonthlyClose" type="button">📋 복사하기</button><button class="secondary" id="downloadMonthlyClose" type="button" hidden>💾 JSON 다운로드</button></div><div id="monthlyCloseStatus" class="connection-status" hidden></div></section></div><div id="dailyClosing" class="charcoal-screen">${dailyPanel}</div>`;
+  const dailyRoot = root.querySelector("#dailyClosing");
+  const { showPreview } = mountCharcoalDialogs(dailyRoot);
   const $ = (id) => document.getElementById(id),
     inputs = [...root.querySelectorAll("[data-field]")],
     total = () => {
@@ -87,6 +72,7 @@ export async function closingPage(root, me) {
     $("downloadMonthlyClose").hidden = !admin;
   });
   let dailyCloseText = "";
+  let dailyRequest = 0;
   async function previousBalance(date) {
     const prev = new Date(`${date}T00:00:00`);
     prev.setDate(prev.getDate() - 1);
@@ -101,9 +87,14 @@ export async function closingPage(root, me) {
   }
   async function makeDailyClose() {
     const date = $("dailyCloseDate").value;
+    const request = ++dailyRequest;
+    const active = () => dailyRoot.isConnected && request === dailyRequest;
+    const balanceInput = $("dailyBalance");
+    const enteredBalance = balanceInput.value;
+    dailyCloseText = "";
     $("dailyCloseError").textContent = "";
     if (!date) return;
-    ["dailyNewCount", "dailyRechargeCount", "dailyNewAmount", "dailyRechargeAmount", "dailyTotalAmount", "dailyNetworkSummary", "dailyRecordCount"].forEach((id) => {
+    ["dailyNewCount", "dailyRechargeCount", "dailyNewAmount", "dailyRechargeAmount", "dailyTotalAmount", "dailyTotalCount", "dailyRecordCount"].forEach((id) => {
       $(id).textContent = "불러오는 중";
     });
     const [customers, activity, transfers] = await Promise.all([
@@ -120,12 +111,13 @@ export async function closingPage(root, me) {
         .maybeSingle(),
       supabase
         .from("transfer_records")
-        .select("customer_name,field,activity_date,amount,created_at")
+        .select("id,customer_name,field,activity_date,amount,created_at")
         .eq("owner_id", me.id)
         .eq("activity_date", date)
         .order("created_at", { ascending: false })
         .limit(100),
     ]);
+    if (!active()) return;
     if (customers.error || activity.error) {
       $("dailyCloseError").textContent = (
         customers.error || activity.error
@@ -143,13 +135,14 @@ export async function closingPage(root, me) {
       repurchase = Number(activity.data?.repurchase || 0),
       [, month, day] = date.split("-").map(Number);
     let balance;
-    if ($("dailyBalance").value) {
-      balance = Number($("dailyBalance").value);
+    if (enteredBalance !== "") {
+      balance = Number(enteredBalance);
     } else if (activity.data?.balance) {
       balance = Number(activity.data.balance);
       $("dailyBalance").value = balance;
     } else {
       const prior = await previousBalance(date);
+      if (!active()) return;
       balance = prior == null ? 0 : prior - newTransfer - repurchase;
       if (prior != null) $("dailyBalance").value = balance;
     }
@@ -157,6 +150,7 @@ export async function closingPage(root, me) {
       { owner_id: me.id, activity_date: date, balance, updated_at: new Date().toISOString() },
       { onConflict: "owner_id,activity_date" },
     );
+    if (!active()) return;
     if (saveError) {
       $("dailyCloseError").textContent = saveError.message;
       return;
@@ -164,21 +158,20 @@ export async function closingPage(root, me) {
     const transferRows = transfers.error ? [] : transfers.data || [];
     const newRows = transferRows.filter((row) => row.field === "new_transfer");
     const rechargeRows = transferRows.filter((row) => row.field === "repurchase");
-    $("dailyNewCount").textContent = transfers.error ? "상세 기록 없음" : `${newRows.length}건 · 개통 ${rows.length}회선`;
+    $("dailyNewCount").textContent = transfers.error ? "상세 기록 없음" : `${newRows.length}건`;
     $("dailyRechargeCount").textContent = transfers.error ? "상세 기록 없음" : `${rechargeRows.length}건`;
     $("dailyNewAmount").textContent = fmt(newTransfer);
     $("dailyRechargeAmount").textContent = fmt(repurchase);
     $("dailyTotalAmount").textContent = fmt(newTransfer + repurchase);
-    $("dailyNetworkSummary").textContent = `K망 ${kCount} · L망 ${lCount}`;
+    $("dailyTotalCount").textContent = transfers.error ? "—" : `${transferRows.length}건`;
     $("dailyRecordCount").textContent = transfers.error ? "건별 기록 미사용" : `${transferRows.length}건`;
     $("dailyRows").innerHTML = transfers.error
-      ? '<tr><td colspan="4" class="muted">건별 양도 기록을 불러올 수 없습니다. 집계 금액은 기존 일일 기록 기준입니다.</td></tr>'
+      ? '<tr><td colspan="5" class="muted">건별 양도 기록을 불러올 수 없습니다. 집계 금액은 기존 일일 기록 기준입니다.</td></tr>'
       : transferRows.length
-        ? transferRows.map((row) => `<tr><td><strong>${htmlEscape(row.customer_name || "이름 없음")}</strong></td><td>${row.field === "new_transfer" ? "신규개통양도" : "재충전양도"}</td><td>${htmlEscape(row.activity_date || date)}</td><td>${fmt(row.amount)}원</td></tr>`).join("")
-        : '<tr><td colspan="4" class="muted">이 날짜에 저장된 건별 양도 기록이 없습니다.</td></tr>';
+        ? transferRows.map((row) => `<tr><td><strong>${htmlEscape(row.customer_name || "이름 없음")}</strong></td><td>${row.field === "new_transfer" ? '<span class="badge lg">신규개통</span>' : '<span class="badge normal">재충전</span>'}</td><td>${htmlEscape(row.activity_date || date)}</td><td>${fmt(row.amount)}원</td><td><button class="cancel-record" type="button" data-transfer-record="${htmlEscape(row.id)}">취소</button></td></tr>`).join("")
+        : '<tr><td colspan="5" class="muted">이 날짜에 저장된 건별 양도 기록이 없습니다.</td></tr>';
     dailyCloseText = `${me.name || "담당자"}\n신규개통\n${month}월 ${day}일\n신규개통\nK망  ${kCount}대\nL망  ${lCount}대\n신규개통  ${fmt(newTransfer)}원\n재충전  ${fmt(repurchase)}원\n총  ${fmt(newTransfer + repurchase)}원\n현재요금잔액  ${fmt(balance)}원`;
-    $("dailyClosePreview").textContent = dailyCloseText;
-    $("dailyCloseStatus").hidden = true;
+
   }
   // 각 차수·종류(자동매출/마감매출)마다 서브1·서브2 값을 비교해 큰 쪽에 "대실적", 작은 쪽에 "소실적"을 붙인다.
   // 값이 하나라도 비어 있으면 어느 쪽이 큰지 알 수 없으므로 "서브1/서브2"로 둔다.
@@ -415,32 +408,22 @@ export async function closingPage(root, me) {
       }),
   );
   $("makeDailyClose").onclick = makeDailyClose;
-  const shiftCloseDate = (offset) => {
-    const date = new Date(`${$("dailyCloseDate").value}T00:00:00`);
-    if (Number.isNaN(date.getTime())) return;
-    date.setDate(date.getDate() + offset);
-    $("dailyCloseDate").value = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-    $("dailyCloseDate").dispatchEvent(new Event("change", { bubbles: true }));
-  };
-  $("dailyPrev").onclick = () => shiftCloseDate(-1);
-  $("dailyNext").onclick = () => shiftCloseDate(1);
-  $("dailyCloseDate").onchange = () => {
+  mountClosingCalendar(dailyRoot, localDate(), () => {
     $("dailyBalance").value = "";
-    dailyCloseText = "";
     makeDailyClose();
-  };
+  });
   makeDailyClose();
-  $("dailyBalance").oninput = () => dailyCloseText && makeDailyClose();
+  $("dailyBalance").onchange = makeDailyClose;
   $("copyDailyClose").onclick = async () => {
     if (!dailyCloseText) await makeDailyClose();
-    try {
-      await navigator.clipboard.writeText(dailyCloseText);
-      $("dailyCloseStatus").hidden = false;
-      $("dailyCloseStatus").textContent = "마감 내역을 복사했습니다.";
-    } catch {
-      $("dailyCloseError").textContent =
-        "복사 권한이 없습니다. 미리보기 내용을 직접 선택해 주세요.";
-    }
+    if (!dailyRoot.isConnected || !dailyCloseText) return;
+    showPreview("일일 마감 보고", dailyCloseText, "복사 버튼을 눌러 카카오톡에 붙여넣을 수 있습니다.");
+  };
+  $("dailyNew").onclick = () => openCustomerAction?.({ transfer: "new", date: $("dailyCloseDate").value });
+  $("dailyRecharge").onclick = () => openCustomerAction?.({ transfer: "recharge", date: $("dailyCloseDate").value });
+  $("dailyRows").onclick = (event) => {
+    const button = event.target.closest("[data-transfer-record]");
+    if (button) openCustomerAction?.({ cancelTransfer: button.dataset.transferRecord });
   };
   $("calendarDailyClose").onclick = async () => {
     if (!dailyCloseText) await makeDailyClose();

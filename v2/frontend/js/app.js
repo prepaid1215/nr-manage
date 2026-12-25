@@ -9,15 +9,15 @@ import {
 import {
   installRecoveryUi, signupQuiz, saveSignupQuiz, mountRecoverySettings, enforcePasswordChange,
 } from "./account-recovery.js?v=20261108-1";
-import { customersPage } from "./customers.js?v=20261224-3";
-import { disableRechargePush } from "./recharge-tools.js?v=20261211-14";
+import { customersPage } from "./customers.js?v=20261224-4";
+import { disableRechargePush } from "./recharge-tools.js?v=20261224-2";
 import { activityPage } from "./activity.js?v=20260916-4";
 import {
   checklistItemCount,
   checklistPage,
 } from "./checklist.js?v=20260906-31";
 import { educationPage, educationGo, eduSubHtml } from "./education.js?v=20261128-3";
-import { closingPage, commissionPage } from "./finance.js?v=20261212-9";
+import { closingPage, commissionPage } from "./finance.js?v=20261224-2";
 import { performancePage } from "./performance.js?v=20261213-11";
 import { manualClosePage } from "./manual-close.js?v=20261213-11";
 import { customTreePage } from "./custom-tree.js?v=20261213-21";
@@ -531,7 +531,6 @@ async function show(page, options) {
   const eduSub = document.querySelector("#topNav .nav-sub");
   if (eduSub) eduSub.classList.toggle("open", page === "education");
   $("content").classList.toggle("home-view", page === "home");
-  $("content").classList.toggle("consumer-ui-host", page === "customers");
   $("editHomeBtn").hidden = page !== "home";
   if (page === "home") return home();
   if (page === "customers") return customersPage($("content"), me, options);
@@ -567,7 +566,7 @@ async function show(page, options) {
     return performancePage($("oldCalcHost"), me);
   }
   if (page === "commission") return commissionPage($("content"), me);
-  if (page === "closing") return closingPage($("content"), me);
+  if (page === "closing") return closingPage($("content"), me, (action) => show("customers", action));
   if (page === "team") return teamPage($("content"), me);
   if (page === "settings") return settings();
   if (page === "admin") return adminPage($("content"));
@@ -2402,11 +2401,16 @@ $("loginForm").onsubmit = async (e) => {
 };
 $("refreshBtn").onclick = () => show("home");
 $("themeToggle").onclick = () => {
-  const dark = document.body.classList.toggle("dark");
+  applyTheme(!document.body.classList.contains("dark"));
+  try { localStorage.setItem("nrc-charcoal-theme", document.body.classList.contains("dark") ? "dark" : "light"); } catch {}
+};
+function applyTheme(dark) {
+  document.body.classList.toggle("dark", dark);
   $("themeToggle").setAttribute("aria-pressed", String(dark));
   $("themeToggle").setAttribute("aria-label", dark ? "라이트 모드 켜기" : "다크 모드 켜기");
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#121212" : "#1d1d1f");
-};
+}
+try { applyTheme(localStorage.getItem("nrc-charcoal-theme") === "dark"); } catch {}
 if (!supabase) {
   $("loginView").hidden = false;
   $("loginError").textContent = "Supabase publishable key 설정이 필요합니다.";

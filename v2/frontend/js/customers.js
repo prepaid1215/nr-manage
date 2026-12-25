@@ -1,4 +1,5 @@
-import { mountRechargeTools, rechargeSmsUrl } from "./recharge-tools.js?v=20261211-14";
+import { customerRowDialogs, mountCharcoalDialogs } from "./charcoal-ui.js?v=20261224-2";
+import { mountRechargeTools, rechargeSmsMessage, rechargeSmsUrl } from "./recharge-tools.js?v=20261224-2";
 import { defaultPlan396Message, plan396SmsUrl } from "./sms.js?v=20261211-14";
 import{supabase}from'./supabase.js?v=20260829-34';
 import{showsVisitBranch,visitBranchPatch,isMissingBranchColumn,memoWithBranch,visitLabel,loadCenterNames}from'./customer-visit.js?v=20261128-5';
@@ -161,18 +162,43 @@ const loadFavSellers=async ownerId=>{const{data,error}=await supabase.from('fav_
 const addFavSeller=(ownerId,no,name)=>supabase.from('fav_sellers').insert({owner_id:ownerId,member_no:no,name});
 const delFavSeller=id=>supabase.from('fav_sellers').delete().eq('id',id);
 export async function customersPage(root,me,options){
-  root.classList.add("consumer-ui-host");
-  root.innerHTML=`<section class="card"><details class="card home-nrc" id="customerActions"${localStorage.getItem('customerActionsOpen')==='1'?' open':''}><summary><div class="section-head"><div><h2>고객 관리</h2><p class="help">내 고객과 공유 허용된 팀 고객을 관리합니다.</p></div></div></summary><div class="customer-quick-actions"><button class="secondary compact" id="transferAdd">+ 신규개통양도</button><button class="secondary compact" id="repurchaseAdd">+ 재구매양도</button><button class="secondary compact" id="transferImport">📥 엑셀로 가져오기</button><button class="secondary compact" id="transferTemplate">📄 양식 다운로드</button><input id="transferImportFile" type="file" accept=".xlsx,.xls,.csv" hidden></div><p id="transferImportStatus" class="connection-status" hidden></p><div id="transferUndo" class="connection-status" hidden></div><details class="transfer-history"><summary>최근 양도 기록</summary><div id="transferList" class="transfer-list"></div></details></details><div class="view-tabs"><button class="active" data-scope="mine">내 고객</button><button data-scope="shared">공유 고객</button><button id="dueOnly">🔔 알림 대상만</button><button class="customer-add-quick" id="customerAdd" type="button">+ 고객 등록</button></div><div class="customer-tools"><input id="customerSearch" type="search" placeholder="이름·전화번호·회원번호 검색"><select id="customerNetwork"><option value="">전체 통신사</option><option>KT</option><option>LG U+</option><option>SKT</option><option>알뜰폰</option></select><select id="customerMonthlyPrice" aria-label="월 요금"><option value="">전체 월 요금</option><option value="30000">월 3만원 이하 (선불)</option></select></div><div id="customerSummary" class="org-summary"><article><span>표시 고객</span><b id="visibleCustomerCount"></b></article><button id="rechargeAlertSummary" type="button" aria-controls="customerList" aria-pressed="false"><span>충전 알림</span><b id="rechargeAlertCount"></b></button><article><span>KT / LG</span><b id="customerNetworkCounts"></b></article></div><div id="customerError" class="error"></div><div id="customerList" class="customer-list"></div></section><dialog id="customerDialog" class="customer-dialog"><form id="customerForm"><div class="dialog-head"><h2 id="customerTitle">고객 등록</h2><button id="customerClose" type="button">×</button></div><div class="customer-form"><input id="cId" type="hidden"><label>개통일<input id="cDate" type="date"></label><div class="full" id="sellerBlock"><div class="seller-row"><label>회원번호<input id="cMember" autocomplete="off" placeholder="매출자 회원번호 (예: 2893496 또는 *893496)"></label><label>매출자<input id="cSeller" placeholder="예: 주땡땡"></label></div><div class="fav-sellers-block"><div class="fav-header"><span>⭐ 자주 쓰는 매출자 (클릭시 즉시 입력)</span><button class="secondary compact" id="favSellerSave" type="button">현재 정보 저장</button></div><div id="favSellerList" class="fav-list"></div></div></div><label>고객명<input id="cName" required></label><label>전화번호<input id="cPhone" type="tel"></label><label>통신사<select id="cNetwork"><option value="">선택</option><option>KT</option><option>LG U+</option><option>SKT</option><option>알뜰폰</option></select></label><label>요금제<input id="cPlan" list="planList" autocomplete="off" placeholder="목록에서 고르거나 직접 입력"></label><datalist id="planList"></datalist><label>개통유형<select id="cType"><option>신규</option><option>번호이동</option><option>기기변경</option></select></label><label>개통방법<select id="cMethod"><option>플랫폼</option><option>앤스마트</option><option>지점방문</option></select></label><label>결제수단<select id="cPayment"><option value="">선택</option><option>현금</option><option>카드</option></select></label><label>유입경로<input id="cSource"></label><label class="full">메모<textarea id="cMemo" rows="3"></textarea></label></div><div class="customer-actions"><button class="secondary" id="customerCancel" type="button">취소</button><button class="primary" type="submit">저장</button></div></form></dialog><dialog id="amountDialog" class="customer-dialog small"><form id="amountForm"><div class="dialog-head"><h2 id="amountTitle">금액 입력</h2><button id="amountClose" type="button">×</button></div><p id="amountHint" class="help"></p><div id="amountCustomerBlock" hidden><label>고객 검색<input id="amountCustomerSearch" type="search" placeholder="이름·전화번호·회원번호로 검색"></label><div id="amountCustomerMatches" class="repurchase-matches"></div><p id="amountCustomerSelected" class="help"></p><button class="secondary compact" id="amountSkipCustomer" type="button">이름 없이 저장</button></div><label>날짜<input id="amountDate" type="date"></label><label>금액(원)<input id="amountValue" type="number" min="0" step="100"></label><label class="check"><input id="amountNpay" type="checkbox"> NPay로 결제됨 (링크페이 카드결제)</label><div class="customer-actions"><button class="secondary" id="amountSkip" type="button">건너뛰기</button><button class="primary" type="submit">저장</button></div></form></dialog><dialog id="repurchaseDialog" class="customer-dialog small"><div class="dialog-head"><h2>재구매 등록</h2><button id="repurchaseClose" type="button">×</button></div><label>전화번호 뒷자리<input id="repurchasePhone" inputmode="numeric" placeholder="예: 1234" maxlength="4"></label><div id="repurchaseMatches" class="repurchase-matches"></div><button class="secondary compact repurchase-skip" id="repurchaseSkip" type="button">번호 없이 입력</button><form id="repurchaseAmountForm" hidden><p id="repurchaseSelected" class="help"></p><label>날짜<input id="repurchaseDate" type="date"></label><label>재구매 금액(원)<input id="repurchaseValue" type="number" min="0" step="100" required></label><label class="check"><input id="repurchaseNpay" type="checkbox"> NPay로 결제됨 (링크페이 카드결제)</label><div class="customer-actions"><button class="secondary" id="repurchaseBack" type="button">다시 검색</button><button class="primary" type="submit">저장</button></div></form></dialog>`;
-  const $=id=>document.getElementById(id),dialog=$('customerDialog'),amountDialog=$('amountDialog'),repurchaseDialog=$('repurchaseDialog'),viewOwner=options?.viewOwner||null;let rows=[],scope='mine',alertView=null,repurchaseTarget=null;
+  root.innerHTML=`<div class="charcoal-screen customer-screen">
+<section class="panel" aria-labelledby="customerPageTitle">
+  <div class="flex between"><h1 id="customerPageTitle">소비자 관리</h1><button class="primary" id="customerAdd" type="button">＋ 소비자 등록</button></div>
+  <div class="stats" id="customerSummary">
+    <div class="stat"><small>등록 소비자</small><div><b id="visibleCustomerCount">0</b> 명</div></div>
+    <button class="stat hot" id="rechargeAlertSummary" type="button" aria-controls="customerList" aria-pressed="false"><small>충전 안내 필요</small><div><b id="rechargeAlertCount">0</b> 명</div></button>
+    <div class="stat"><small>통신망별 소비자</small><div class="netcount"><span class="kt-count">KT <b id="ktCustomerCount">0</b>명</span><span class="lg-count">LG <b id="lgCustomerCount">0</b>명</span></div></div>
+  </div>
+  <nav class="tabs customer-scope-tabs" aria-label="소비자 목록 범위">
+    <button class="active" data-scope="mine" type="button">MY 소비자</button>
+    <button data-scope="shared" type="button">팀 소비자</button>
+    <button id="dueOnly" type="button">충전 안내 필요<span id="tabCount" class="counter">0</span></button>
+  </nav>
+  <div class="filters customer-tools">
+    <input id="customerSearch" type="search" aria-label="소비자 검색" placeholder="이름, 개통번호, 연락처, 매출자, 회원명 검색">
+    <select id="customerNetwork" aria-label="통신망"><option value="">전체 통신망</option><option>KT</option><option value="LG U+">LG</option><option>SKT</option><option>알뜰폰</option></select>
+    <select id="customerMonthlyPrice" aria-label="요금제"><option value="">전체 요금제</option><option value="under-30000">월 3만원 이하 (선불)</option></select>
+  </div>
+  <div class="flex between"><div class="flex"><h2>소비자 목록</h2><span id="listCount" class="muted"></span></div><button id="settingsLink" class="settingslink" type="button">⚙ 충전 알림 설정</button></div>
+  <div id="customerError" class="error" role="alert"></div>
+  <div id="customerList"></div>
+  <div class="footer"><span id="footCount" class="muted"></span></div>
+</section>
+<div id="customerSettings"></div>
+<details class="panel secondary transfer-tools" id="customerActions"${localStorage.getItem('customerActionsOpen')==='1'?' open':''}><summary>양도 기록 관리</summary><div class="customer-quick-actions"><button class="secondary compact" id="transferAdd">+ 신규개통양도</button><button class="secondary compact" id="repurchaseAdd">+ 재구매양도</button><button class="secondary compact" id="transferImport">📥 엑셀로 가져오기</button><button class="secondary compact" id="transferTemplate">양식 다운로드</button><input id="transferImportFile" type="file" accept=".xlsx,.xls,.csv" hidden></div><p id="transferImportStatus" class="connection-status" hidden></p><div id="transferUndo" class="connection-status" hidden></div><details class="transfer-history"><summary>최근 양도 기록</summary><div id="transferList" class="transfer-list"></div></details></details>\n<dialog id="customerDialog" class="dialog consumer-dialog" aria-labelledby="customerTitle"><form id="customerForm"><div class="consumer-header"><h2 id="customerTitle">소비자 등록</h2><button id="customerClose" class="icon-close" type="button" aria-label="닫기">×</button></div><div class="customer-form consumer-form"><input id="cId" type="hidden"><label>개통일<input id="cDate" type="date"></label><div class="full" id="sellerBlock"><div class="seller-row"><label>회원번호<input id="cMember" autocomplete="off" placeholder="매출자 회원번호 (예: 2893496 또는 *893496)"></label><label>매출자<input id="cSeller" placeholder="예: 주땡땡"></label></div><div class="fav-sellers-block"><div class="fav-header"><span>⭐ 자주 쓰는 매출자 (클릭시 즉시 입력)</span><button class="secondary compact" id="favSellerSave" type="button">현재 정보 저장</button></div><div id="favSellerList" class="fav-list"></div></div></div><label>고객명<input id="cName" required></label><label>전화번호<input id="cPhone" type="tel"></label><label>통신사<select id="cNetwork"><option value="">선택</option><option>KT</option><option>LG U+</option><option>SKT</option><option>알뜰폰</option></select></label><label>요금제<input id="cPlan" list="planList" autocomplete="off" placeholder="목록에서 고르거나 직접 입력"></label><datalist id="planList"></datalist><label>개통유형<select id="cType"><option>신규</option><option>번호이동</option><option>기기변경</option></select></label><label>개통방법<select id="cMethod"><option>플랫폼</option><option>앤스마트</option><option>지점방문</option></select></label><label>결제수단<select id="cPayment"><option value="">선택</option><option>현금</option><option>카드</option></select></label><label>유입경로<input id="cSource"></label><label class="full">메모<textarea id="cMemo" rows="3"></textarea></label></div><div class="consumer-footer"><button class="quiet-button" id="customerCancel" type="button">취소</button><button class="primary" type="submit">저장</button></div></form></dialog><dialog id="amountDialog" class="customer-dialog small"><form id="amountForm"><div class="dialog-head"><h2 id="amountTitle">금액 입력</h2><button id="amountClose" type="button">×</button></div><p id="amountHint" class="help"></p><div id="amountCustomerBlock" hidden><label>고객 검색<input id="amountCustomerSearch" type="search" placeholder="이름·전화번호·회원번호로 검색"></label><div id="amountCustomerMatches" class="repurchase-matches"></div><p id="amountCustomerSelected" class="help"></p><button class="secondary compact" id="amountSkipCustomer" type="button">이름 없이 저장</button></div><label>날짜<input id="amountDate" type="date"></label><label>금액(원)<input id="amountValue" type="number" min="0" step="100"></label><label class="check"><input id="amountNpay" type="checkbox"> NPay로 결제됨 (링크페이 카드결제)</label><div class="customer-actions"><button class="secondary" id="amountSkip" type="button">건너뛰기</button><button class="primary" type="submit">저장</button></div></form></dialog><dialog id="repurchaseDialog" class="customer-dialog small"><div class="dialog-head"><h2>재구매 등록</h2><button id="repurchaseClose" type="button">×</button></div><label>전화번호 뒷자리<input id="repurchasePhone" inputmode="numeric" placeholder="예: 1234" maxlength="4"></label><div id="repurchaseMatches" class="repurchase-matches"></div><button class="secondary compact repurchase-skip" id="repurchaseSkip" type="button">번호 없이 입력</button><form id="repurchaseAmountForm" hidden><p id="repurchaseSelected" class="help"></p><label>날짜<input id="repurchaseDate" type="date"></label><label>재구매 금액(원)<input id="repurchaseValue" type="number" min="0" step="100" required></label><label class="check"><input id="repurchaseNpay" type="checkbox"> NPay로 결제됨 (링크페이 카드결제)</label><div class="customer-actions"><button class="secondary" id="repurchaseBack" type="button">다시 검색</button><button class="primary" type="submit">저장</button></div></form></dialog>${customerRowDialogs}</div>`;
+  const screen = root.querySelector(".customer-screen");
+  const { showSuccess, showPreview } = mountCharcoalDialogs(screen);
+  const $=id=>screen.querySelector("#"+id),dialog=$('customerDialog'),amountDialog=$('amountDialog'),repurchaseDialog=$('repurchaseDialog'),viewOwner=options?.viewOwner||null;let rows=[],scope='mine',alertView=null,repurchaseTarget=null;
   $('customerActions').addEventListener('toggle',e=>{try{localStorage.setItem('customerActionsOpen',e.target.open?'1':'0')}catch{}});
-  if(viewOwner){
-    $('customerActions').open=true;
-    root.querySelector('.customer-quick-actions').hidden=true;
-    root.querySelector('.view-tabs').hidden=true;
-    root.querySelector('h2').textContent=`${viewOwner.name} 고객 목록`;
-    root.querySelector('.section-head p.help').textContent='NRC 하위 사업자 자료를 읽기 전용으로 보고 있습니다.';
-    root.querySelector('.section-head').insertAdjacentHTML('beforeend','<button class="secondary compact" id="viewOwnerBack" type="button">← 조직으로</button>');
-    $('viewOwnerBack').onclick=e=>{e.stopPropagation();document.querySelector('[data-page="organization"]')?.click()};
+  if (viewOwner) {
+    $("customerActions").hidden = true;
+    $("customerAdd").hidden = true;
+    $("settingsLink").hidden = true;
+    screen.querySelector(".customer-scope-tabs").hidden = true;
+    $("customerPageTitle").textContent = `${viewOwner.name} 소비자 목록`;
+    $("customerPageTitle").insertAdjacentHTML("afterend", '<button type="button" id="viewOwnerBack">← 조직으로</button>');
+    $("viewOwnerBack").onclick = () => document.querySelector('[data-page="organization"]')?.click();
   }
   async function bumpDailyActivity(field,amount,date=localDate()){
     if(!amount)return;
@@ -224,13 +250,26 @@ export async function customersPage(root,me,options){
     if(!box)return;
     const list=await loadTransferRecords();
     box.innerHTML=list.length?list.map(r=>`<article class="transfer-item"><div><b>${esc(r.customer_name||'이름 없음')}</b><small>${esc(transferFieldLabel(r.field))} · ${esc(r.activity_date)} · ${Number(r.amount).toLocaleString('ko-KR')}원</small></div><button class="customer-delete" data-del-transfer="${esc(r.id)}" type="button">취소</button></article>`).join(''):'<p class="help">최근 양도 기록이 없습니다. (RUN_032_TRANSFER_RECORDS.sql을 아직 실행 안 하셨다면 여기 목록만 비어 있고, 총액은 정상 반영됩니다.)</p>';
-    box.querySelectorAll('[data-del-transfer]').forEach(btn=>btn.onclick=async()=>{
-      const record=list.find(r=>r.id===btn.dataset.delTransfer);
-      if(!record||!confirm(`${record.customer_name||'이름 없음'} · ${Number(record.amount).toLocaleString('ko-KR')}원 기록을 취소할까요? 그날 총액에서도 빠집니다.`))return;
-      await bumpDailyActivity(record.field,-Number(record.amount),record.activity_date);
-      await supabase.from('transfer_records').delete().eq('id',record.id);
-      renderTransferList();
+    box.querySelectorAll("[data-del-transfer]").forEach(button => {
+      button.onclick = () => cancelTransfer(list.find(record => record.id === button.dataset.delTransfer));
     });
+  }
+  async function cancelTransfer(record) {
+    if (!screen.isConnected || viewOwner || !record || record.owner_id !== me.id) return;
+    if (!confirm(`${record.customer_name || "이름 없음"} · ${Number(record.amount).toLocaleString("ko-KR")}원 기록을 취소할까요? 그날 총액에서도 빠집니다.`)) return;
+    const activity = await bumpDailyActivity(record.field, -Number(record.amount), record.activity_date);
+    if (activity?.error) {
+      $("customerError").textContent = friendlyError(activity.error);
+      return;
+    }
+    const { error } = await supabase.from("transfer_records").delete().eq("id", record.id);
+    if (error) {
+      const rollback = await bumpDailyActivity(record.field, Number(record.amount), record.activity_date);
+      $("customerError").textContent = rollback?.error ? "총액을 복원하지 못했습니다. 활동 기록을 확인해 주세요." : friendlyError(error);
+      return;
+    }
+    if (screen.isConnected) showSuccess("취소가 완료되었습니다.", "양도 기록과 마감 금액에 반영되었습니다.");
+    renderTransferList();
   }
   // 엑셀/CSV로 신규개통양도·재구매양도를 한꺼번에 넣는다. 고객명은 이름이
   // 정확히 일치하는 기존 고객이 있으면 자동으로 연결하고, 없으면 이름
@@ -288,18 +327,47 @@ export async function customersPage(root,me,options){
     amountDialog.showModal();
   });
   if (!viewOwner) {
-    mountRechargeTools(root.querySelector('.customer-tools'), me.id, () => rechargeCycleDays);
+    mountRechargeTools($("customerSettings"), me.id, () => rechargeCycleDays, showSuccess);
+    $("settingsLink").onclick = () => {
+      const settings = screen.querySelector(".recharge-tools");
+      settings.open = true;
+      settings.scrollIntoView({ block: "start" });
+    };
   }
-  if(!viewOwner)root.querySelector('.customer-tools').insertAdjacentHTML('afterend',`<details class="transfer-history"><summary>⚙️ 관리 도구 (연락처·백업)</summary><div class="customer-export-tools"><label>충전주기 <input id="cycleDays" type="number" min="1" value="${rechargeCycleDays}"></label><button id="exportVcf" type="button">📇 전체 연락처</button><button id="exportCsv" type="button">📊 CSV 내보내기</button><button id="exportJson" type="button">💾 JSON 백업</button><button id="importJson" type="button">📂 JSON 복원</button><input id="importJsonFile" type="file" accept="application/json,.json" hidden></div></details>`);
-  dialog.querySelector('.customer-form').insertAdjacentHTML('beforebegin',`<div class="customer-entry-tabs"><button class="active" data-entry="paste" type="button">📋 카톡 문자 붙여넣기</button><button data-entry="direct" type="button">✍️ 직접 작성</button><button data-entry="capture" type="button">🖼️ 카톡 캡처본</button><button data-entry="visit" type="button">🏢 방문개통</button><button data-entry="backup" type="button">📄 카톡 백업본</button></div><div id="entryImport" class="entry-import"><textarea id="entryText" rows="7" placeholder="처리번호: 20260727000018\n통신사: LGU\n가입구분: 신규가입\n가입유형: 선불\n가입 요금제: 선불 LTE 기본1\n이름: 주땡땡\n개통번호: 010-0000-0000"></textarea><input id="entryFile" type="file" accept=".txt,image/*" hidden><button class="primary" id="entryParse" type="button">붙여넣은 텍스트로 채우기</button><p id="entryHint" class="help">카톡 메시지를 그대로 붙여넣으면 아래 항목을 자동으로 채웁니다.</p></div>`);
-  $('cPhone').closest('label').firstChild.textContent='개통번호';$('cPhone').closest('label').insertAdjacentHTML('afterend',`<label>연락가능번호<input id="cContactPhone" type="tel"></label><label>가입유형<select id="cSubscription"><option>선불</option><option>후불</option></select></label>`);$('cSource').closest('label').insertAdjacentHTML('afterend',`<label>담당<input id="cManager"></label><label>약정기간<select id="cContract"><option value="0">없음</option><option value="6">6개월</option><option value="12">12개월</option><option value="24">24개월</option></select></label><input id="cProcess" type="hidden">`);$('customerSearch').placeholder='이름·개통번호·연락가능번호·회원번호 검색';$('amountCustomerSearch').placeholder='이름·개통번호·연락가능번호·회원번호로 검색';$('repurchasePhone').closest('label').firstChild.textContent='개통번호 또는 연락가능번호 뒷자리';
+  if(!viewOwner)$('customerActions').insertAdjacentHTML('afterend',`<details class="panel secondary customer-management"><summary>⚙️ 관리 도구 (연락처·백업)</summary><div class="customer-export-tools"><label>충전주기 <input id="cycleDays" type="number" min="1" value="${rechargeCycleDays}"></label><button id="exportVcf" type="button">📇 전체 연락처</button><button id="exportCsv" type="button">📊 CSV 내보내기</button><button id="exportJson" type="button">💾 JSON 백업</button><button id="importJson" type="button">📂 JSON 복원</button><input id="importJsonFile" type="file" accept="application/json,.json" hidden></div></details>`);
+  dialog.querySelector('.customer-form').insertAdjacentHTML('beforebegin',`<div class="consumer-tabs" aria-label="정보 입력 방식"><button class="active" data-entry="paste" type="button">카톡 문자 붙여넣기</button><button data-entry="direct" type="button">직접 작성</button><button data-entry="capture" type="button">카톡 캡처본</button><button data-entry="visit" type="button">방문개통</button><button data-entry="backup" type="button">카톡 백업본</button></div><div id="entryImport" class="entry-import"><textarea id="entryText" rows="7" placeholder="처리번호: 20260727000018\n통신사: LGU\n가입구분: 신규가입\n가입유형: 선불\n가입 요금제: 선불 LTE 기본1\n이름: 주땡땡\n개통번호: 010-0000-0000"></textarea><input id="entryFile" type="file" accept=".txt,image/*" hidden><button class="primary" id="entryParse" type="button">붙여넣은 텍스트로 채우기</button><p id="entryHint" class="help">카톡 메시지를 그대로 붙여넣으면 아래 항목을 자동으로 채웁니다.</p></div>`);
+  $('cPhone').closest('label').firstChild.textContent='개통번호';$('cPhone').closest('label').insertAdjacentHTML('afterend',`<label>연락가능번호<input id="cContactPhone" type="tel"></label><label>가입유형<select id="cSubscription"><option>선불</option><option>후불</option></select></label>`);$('cSource').closest('label').insertAdjacentHTML('afterend',`<label>담당<input id="cManager"></label><label>약정기간<select id="cContract"><option value="0">없음</option><option value="6">6개월</option><option value="12">12개월</option><option value="24">24개월</option></select></label><input id="cProcess" type="hidden">`);$('amountCustomerSearch').placeholder='이름·개통번호·연락가능번호·회원번호로 검색';$('repurchasePhone').closest('label').firstChild.textContent='개통번호 또는 연락가능번호 뒷자리';
   const renderFavSellers=async()=>{const list=await loadFavSellers(me.id);$('favSellerList').innerHTML=list.length?list.map(item=>`<span class="fav-chip" data-fav="${item.id}">${esc(item.name)}<i class="del" data-fav-del="${item.id}">×</i></span>`).join(''):'<span class="help">등록된 매출자가 없습니다.</span>';
     $('favSellerList').querySelectorAll('[data-fav]').forEach(chip=>chip.onclick=e=>{if(e.target.closest('[data-fav-del]'))return;const item=list.find(i=>i.id===chip.dataset.fav);$('cMember').value=item.member_no;$('cSeller').value=item.name});
     $('favSellerList').querySelectorAll('[data-fav-del]').forEach(btn=>btn.onclick=async e=>{e.stopPropagation();await delFavSeller(btn.dataset.favDel);renderFavSellers()})};
-  $('favSellerSave').onclick=async()=>{const no=$('cMember').value.trim(),name=$('cSeller').value.trim();if(!no||!name)return alert('회원번호와 매출자를 입력 후 버튼을 눌러주세요.');const{error}=await addFavSeller(me.id,no,name);if(error)return alert(/duplicate|unique/i.test(error.message)?'이미 등록된 회원번호입니다.':friendlyError(error));renderFavSellers()};
+  $('favSellerSave').onclick=async()=>{const no=$('cMember').value.trim(),name=$('cSeller').value.trim();if(!no||!name)return alert('회원번호와 매출자를 입력 후 버튼을 눌러주세요.');const{error}=await addFavSeller(me.id,no,name);if(error)return alert(/duplicate|unique/i.test(error.message)?'이미 등록된 회원번호입니다.':friendlyError(error));renderFavSellers();showSuccess('정보 저장이 완료되었습니다.','자주 쓰는 매출자에 추가했습니다.')};
   renderFavSellers();
   $('cMethod').closest('label').hidden=true;$('cMethod').closest('label').insertAdjacentHTML('afterend',`<div class="full choice-block"><span>개통방법</span><div class="choice-row" data-choice="cMethod"><button data-value="플랫폼" type="button">플랫폼</button><button data-value="앤스마트" type="button">앤스마트</button><button data-value="지점방문" type="button">지점방문</button></div></div><label class="full" id="visitBranchField" hidden>방문 지점<input id="cVisitBranch" list="visitBranchList" placeholder="센터명을 고르거나 입력하세요" maxlength="60" autocomplete="off"><datalist id="visitBranchList"></datalist></label>`);$('cSource').closest('label').hidden=true;$('cSource').closest('label').insertAdjacentHTML('afterend',`<div class="full choice-block"><span>루트(유입경로)</span><div class="choice-grid" data-choice="cSource">${['메인블로그','슬룸','유튜브','당근','인스타','스레드','광고','오픈채팅','워드프레스','티스토리','네이버플레이스','카페','기타'].map(v=>`<button data-value="${v}" type="button">${v}</button>`).join('')}</div></div>`);$('cMemo').closest('label').insertAdjacentHTML('afterend',`<label class="full">등록 담당자<input id="cAuthor" value="${esc(me.name||'담당자')}" readonly></label>`);
-  $('customerSummary').insertAdjacentHTML('beforebegin', `<details class="transfer-history plan-message-settings" id="plan396MessageSettings" hidden>
+  const directFields = dialog.querySelector(".consumer-form");
+  const field = (id, label) => {
+    const wrapper = $(id).closest("label");
+    if (label) wrapper.firstChild.textContent = label;
+    return wrapper;
+  };
+  directFields.insertAdjacentHTML("afterbegin", `
+    <div class="form-section-heading">개통 및 매출자 정보</div>
+    <div class="consumer-fields" id="consumerSeller"></div>
+    <div class="seller-save-row" id="consumerSellerSave"></div>
+    <div class="form-section-heading consumer-subheading">소비자 정보</div>
+    <div class="consumer-fields" id="consumerFields"></div>
+    <details class="consumer-extra"><summary>추가 정보</summary><div id="consumerExtraFields" class="consumer-fields"></div></details>
+    <p id="customerFormError" class="error" role="alert"></p>`);
+  $("consumerSeller").append(field("cDate"), document.createElement("div"), field("cMember", "매출자"), field("cSeller", "회원명"));
+  $("consumerSellerSave").append(dialog.querySelector(".fav-sellers-block"));
+  for (const [id, label] of [["cName", "이름"], ["cPhone", "개통번호"], ["cNetwork", "통신망"],
+    ["cPlan", "요금제"], ["cSubscription", "유형"], ["cContactPhone", "연락 가능 번호"]]) {
+    $("consumerFields").append(field(id, label));
+  }
+  for (const child of [...directFields.children]) {
+    if (child.matches("label, .choice-block")) $("consumerExtraFields").append(child);
+  }
+  for (const mode of dialog.querySelectorAll("[data-entry]")) mode.setAttribute("aria-pressed", String(mode.classList.contains("active")));
+  $('customerSettings').insertAdjacentHTML('beforeend', `<details class="transfer-history plan-message-settings" id="plan396MessageSettings" hidden>
     <summary>396 안내 문자 편집</summary>
     <form id="plan396MessageForm">
       <fieldset id="plan396MessageFields" disabled>
@@ -384,97 +452,195 @@ export async function customersPage(root,me,options){
   };
 
   const rechargeDays = [3, 2, 1];
-  const renderCustomer = ({ row: r, due }, showPlanOffer) => {
-    const smsPhone = r.phone?.trim();
-    const planOfferUrl = showPlanOffer && savedPlanMessage !== null ? plan396SmsUrl(smsPhone, savedPlanMessage) : "";
-    const planOffer = planOfferUrl
-      ? `<a class="customer-plan-sms" href="${esc(planOfferUrl)}">396 안내 문자</a>`
-      : `<button class="customer-plan-sms" type="button" disabled>396 안내 문자 <small>${savedPlanMessage === null ? '문구 불러오는 중' : '개통번호 확인 필요'}</small></button>`;
-    const smsUrl = due?.alert && smsPhone ? rechargeSmsUrl(r.owner_id === me.id ? me.id : null, smsPhone, due.date) : "";
-    const isMine = r.owner_id === me.id;
-    return `<article class="customer-item${showPlanOffer ? ' has-plan-offer' : ''}">
-      <button class="customer-main" data-edit="${esc(r.id)}" type="button">
-        <b>${esc(r.name)} ${due ? `<i class="due-pill ${due.alert ? 'alert' : ''}">${due.label}</i>` : ''}</b>
-        <small>개통 ${esc(phone(r.phone) || '-')} · 연락 ${esc(phone(r.contact_phone) || '-')}</small>
-      </button>
-      <div class="customer-meta">
-        <span class="customer-network ${r.network === 'KT' ? 'kt' : r.network === 'LG U+' ? 'lg' : ''}">${esc(r.network || '통신사 미지정')}</span>
-        <span class="customer-plan">${esc(r.plan || '요금제 미입력')}</span>
-        <span class="customer-date">개통 ${esc(r.activation_date || '-')}</span>
-        <span class="customer-owner">${isMine ? '내 고객' : '공유 고객'}${visitLabel(r) ? ` · ${esc(visitLabel(r))}` : ''}</span>
-        ${r.payment_method ? `<span class="payment-pill ${r.payment_method === '카드' ? 'card' : 'cash'}">${esc(r.payment_method)}</span>` : ''}
-        ${r.memo ? `<span class="customer-memo">${esc(r.memo)}</span>` : ''}
-      </div>
-      <div class="customer-card-actions">${showPlanOffer ? planOffer : ''}${smsUrl ? `<a class="customer-sms" href="${esc(smsUrl)}"><span>충전 요청 문자<br><small>${esc(phone(smsPhone))}</small></span></a>` : ''}${isMine ? `<button class="customer-delete" data-delete="${esc(r.id)}" type="button">삭제</button>` : ''}</div>
-    </article>`;
+  const rowMenu = $("rowMenu");
+  const deleteDialog = $("deleteDialog");
+  let menuButton;
+  let deleteRow;
+
+  function closeRowMenu(restoreFocus = false) {
+    rowMenu.hidden = true;
+    menuButton?.setAttribute("aria-expanded", "false");
+    if (restoreFocus) menuButton?.focus();
+    menuButton = null;
+  }
+
+  function openRowMenu(button, row) {
+    const wasOpen = button === menuButton;
+    closeRowMenu();
+    if (wasOpen) return;
+    menuButton = button;
+    button.setAttribute("aria-expanded", "true");
+    rowMenu.hidden = false;
+    const bounds = button.getBoundingClientRect();
+    rowMenu.style.left = Math.max(8, bounds.right - rowMenu.offsetWidth) + "px";
+    rowMenu.style.top = Math.max(8, bounds.bottom + rowMenu.offsetHeight + 8 > innerHeight
+      ? bounds.top - rowMenu.offsetHeight - 5 : bounds.bottom + 5) + "px";
+    $("rowDelete").onclick = () => {
+      closeRowMenu(true);
+      deleteRow = row;
+      $("deleteDescription").textContent = row.name + " 소비자 정보를 목록에서 삭제합니다.";
+      deleteDialog.showModal();
+    };
+    $("rowContact").onclick = () => {
+      closeRowMenu(true);
+      saveVcard(row);
+    };
+    $("rowDelete").focus();
+  }
+  screen.addEventListener("click", (event) => {
+    if (!event.target.closest("#rowMenu, [data-more]")) closeRowMenu();
+  });
+  screen.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !rowMenu.hidden) {
+      event.preventDefault();
+      closeRowMenu(true);
+    }
+  });
+  $("deleteCancel").onclick = () => deleteDialog.close();
+  $("deleteConfirm").onclick = async () => {
+    if (!deleteRow || deleteRow.owner_id !== me.id || viewOwner) return;
+    $("deleteConfirm").disabled = true;
+    const id = deleteRow.id;
+    const { error } = await supabase.from("customers").delete().eq("id", id);
+    $("deleteConfirm").disabled = false;
+    deleteDialog.close();
+    if (error) {
+      $("customerError").textContent = friendlyError(error);
+      return;
+    }
+    showSuccess("삭제가 완료되었습니다.", "소비자 목록에서 삭제되었습니다.");
+    await load();
   };
 
+  function renderCustomer({ row, due }, showPlanOffer) {
+    const id = esc(row.id);
+    const owner = row.owner_id === me.id && !viewOwner;
+    const stopped = row.status === "해지";
+    const network = row.network === "LG U+" ? "LG" : row.network || "—";
+    const networkClass = network === "KT" ? "kt" : network === "LG" ? "lg" : "";
+    const contract = contractInfo(row);
+    const planOfferUrl = showPlanOffer && savedPlanMessage !== null
+      ? plan396SmsUrl(row.phone, savedPlanMessage) : "";
+    const planOffer = planOfferUrl
+      ? `<a class="action" href="${esc(planOfferUrl)}">396 안내 문자</a>`
+      : '<button class="action" type="button" disabled>396 안내 문자</button>';
+    return `<tr data-record="${id}">
+      <td><strong>${esc(row.seller || "—")}</strong><div class="muted">${esc(row.member_no || "—")}</div></td>
+      <td><button class="consumer-name" data-edit="${id}" type="button"><strong>${esc(row.name)}</strong></button>
+        <div class="muted">${esc(phone(row.phone) || "—")}</div>
+        ${row.contact_phone ? `<div class="muted">연락 ${esc(phone(row.contact_phone))}</div>` : ""}
+        ${row.memo ? `<div class="muted customer-memo">${esc(row.memo)}</div>` : ""}</td>
+      <td><span class="badge network ${networkClass}">${esc(network)}</span></td>
+      <td>${esc(row.plan || "—")}${row.payment_method ? `<div class="muted">${esc(row.payment_method)}</div>` : ""}</td>
+      <td>${esc(row.activation_date?.replaceAll("-", ".") || "—")}${visitLabel(row) ? `<div class="muted">${esc(visitLabel(row))}</div>` : ""}</td>
+      <td>${owner
+        ? `<button class="badge ${stopped ? "overdue" : "normal"}" type="button" data-status aria-label="상태 변경: ${esc(row.status || "사용중")}">${esc(row.status || "사용중")}</button>`
+        : `<span class="badge ${stopped ? "overdue" : "normal"}">${esc(row.status || "사용중")}</span>`}
+        ${contract ? `<div class="muted">${esc(contract.label)} · ${esc(contract.date)}</div>` : ""}</td>
+      <td>${due ? `<span class="badge ${due.alert ? "charge" : "normal"}">${esc(due.label)}</span>` : ""}
+        ${due?.alert && row.phone ? '<button class="action" data-message type="button">충전 안내 문자</button>' : ""}
+        ${showPlanOffer ? planOffer : ""}</td>
+      <td class="more-cell">${owner
+        ? '<button class="row-more" data-more type="button" aria-label="더보기" aria-haspopup="menu" aria-expanded="false">···</button>'
+        : '<button class="row-more" data-contact type="button" aria-label="연락처 저장" title="연락처 저장">📇</button>'}</td>
+    </tr>`;
+  }
+
   const render = () => {
-    const q = $('customerSearch').value.trim().toLowerCase();
-    const network = $('customerNetwork').value;
-    const monthlyPriceLimit = Number($('customerMonthlyPrice').value);
-    $('plan396MessageSettings').hidden = !monthlyPriceLimit;
+    closeRowMenu();
+    const q = $("customerSearch").value.trim().toLowerCase();
+    const network = $("customerNetwork").value;
+    const plan = $("customerMonthlyPrice").value;
+    const monthlyPriceLimit = plan === "under-30000" ? 30000 : 0;
+    $("plan396MessageSettings").hidden = !monthlyPriceLimit;
     const matches = rows
-      .filter(r => viewOwner ? r.owner_id === viewOwner.id : scope === 'mine' ? r.owner_id === me.id : r.owner_id !== me.id)
+      .filter(r => viewOwner ? r.owner_id === viewOwner.id : scope === "mine" ? r.owner_id === me.id : r.owner_id !== me.id)
       .filter(r => (!network || r.network === network) && (!q ||
         [r.name, r.phone, r.contact_phone, r.member_no, r.seller, r.visit_branch]
-          .some(value => String(value || '').toLowerCase().includes(q))))
+          .some(value => String(value || "").toLowerCase().includes(q))))
       .filter(row => {
-        if (!monthlyPriceLimit) return true;
-        if (row.status === '해지' || row.subscription_type === '후불') return false;
-        const price = monthlyPlanPrice(row.plan, row.network, '선불');
+        if (!monthlyPriceLimit) return !plan || row.plan === plan;
+        if (row.status === "해지" || row.subscription_type === "후불") return false;
+        const price = monthlyPlanPrice(row.plan, row.network, "선불");
         return price !== null && price <= monthlyPriceLimit;
       })
       .map(row => ({ row, due: dueInfo(row.activation_date) }));
-    const recharge = matches.filter(({ row, due }) => row.status !== '해지' && rechargeDays.includes(due?.diff));
-    const grouped = alertView === 'groups';
-    const shown = grouped ? recharge : alertView === 'due' ? matches.filter(({ due }) => due?.alert) : matches;
+    const recharge = matches.filter(({ row, due }) => row.status !== "해지" && rechargeDays.includes(due?.diff));
+    const grouped = alertView === "groups";
+    const dueMatches = matches.filter(({ due }) => due?.alert);
+    const shown = grouped ? recharge : alertView === "due" ? dueMatches : matches;
+    $("visibleCustomerCount").textContent = matches.length;
+    $("rechargeAlertCount").textContent = recharge.length;
+    $("tabCount").textContent = dueMatches.length;
+    $("ktCustomerCount").textContent = matches.filter(({ row }) => row.network === "KT").length;
+    $("lgCustomerCount").textContent = matches.filter(({ row }) => row.network === "LG U+").length;
+    $("rechargeAlertSummary").setAttribute("aria-pressed", String(grouped));
+    $("dueOnly").classList.toggle("active", alertView === "due");
+    $("dueOnly").setAttribute("aria-pressed", String(alertView === "due"));
+    screen.querySelectorAll("[data-scope]").forEach(button => {
+      const active = button.dataset.scope === scope && alertView !== "due";
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-pressed", String(active));
+    });
 
-    $('visibleCustomerCount').textContent = `${shown.length}명`;
-    $('rechargeAlertCount').textContent = `${recharge.length}명`;
-    $('customerNetworkCounts').textContent = `${shown.filter(({ row }) => row.network === 'KT').length} / ${shown.filter(({ row }) => row.network === 'LG U+').length}`;
-    $('rechargeAlertSummary').setAttribute('aria-pressed', grouped);
-    $('dueOnly').classList.toggle('active', alertView === 'due');
-    $('dueOnly').setAttribute('aria-pressed', alertView === 'due');
-
-    const renderMatch = (match) => renderCustomer(match, monthlyPriceLimit > 0);
-    const listHead = '<div class="customer-list-head" aria-hidden="true"><span>소비자 / 연락처</span><span>통신망 · 요금제 · 개통일</span><span>관리</span></div>';
-    $('customerList').innerHTML = grouped
+    const count = `총 ${shown.length}명`;
+    $("listCount").textContent = count;
+    $("footCount").textContent = count;
+    const entries = grouped
       ? rechargeDays.map(day => {
           const group = recharge.filter(({ due }) => due.diff === day);
-          return `<h3 class="customer-recharge-day">D-${day} · ${group.length}명</h3>${group.map(renderMatch).join('')}`;
-        }).join('')
-      : shown.length ? listHead + shown.map(renderMatch).join('') : '<p class="help">표시할 고객이 없습니다.</p>';
-
-    root.querySelectorAll('[data-edit]').forEach(button => button.onclick = () => open(rows.find(r => r.id === button.dataset.edit)));
-    root.querySelectorAll('[data-delete]').forEach(button => button.onclick = () => remove(button.dataset.delete));
+          return `<tr class="recharge-day"><th colspan="8" scope="rowgroup">D-${day} · ${group.length}명</th></tr>${group.map(match => renderCustomer(match, !!monthlyPriceLimit)).join("")}`;
+        }).join("")
+      : shown.map(match => renderCustomer(match, !!monthlyPriceLimit)).join("");
+    $("customerList").innerHTML = `<div class="tablewrap"><table>
+      <thead><tr><th>매출자</th><th>이름 / 개통번호</th><th>통신망</th><th>요금제</th><th>개통일</th><th>상태</th><th>충전 관리</th><th class="more-cell" aria-label="더보기"></th></tr></thead>
+      <tbody id="rows">${entries || '<tr><td colspan="8" class="muted">표시할 소비자가 없습니다.</td></tr>'}</tbody>
+    </table></div>`;
   };
-  const enhanceCards = () => root.querySelectorAll('.customer-item:not([data-enhanced])').forEach(card => {
-    card.dataset.enhanced = '1';
-    const id = card.querySelector('[data-edit]')?.dataset.edit;
-    const row = rows.find(item => item.id === id);
-    if (!row) return;
-    const contract = contractInfo(row);
-    const actions = card.querySelector('.customer-card-actions');
-    if (contract) card.querySelector('.customer-meta')?.insertAdjacentHTML('beforeend', `<span class="contract-pill ${contract.alert ? 'alert' : ''}">${contract.label} · ${contract.date}</span>`);
-    actions?.insertAdjacentHTML('afterbegin', `<button class="customer-vcard" type="button" aria-label="연락처 저장">📇<span>연락처 저장</span></button>`);
-    if (row.owner_id === me.id) actions?.insertAdjacentHTML('beforeend', `<button class="customer-status ${row.status === '해지' ? 'stopped' : ''}" type="button">${row.status || '사용중'}</button>`);
-    card.querySelector('.customer-vcard').onclick = () => saveVcard(row);
-    const status = card.querySelector('.customer-status');
-    if (status) status.onclick = async () => {
-      const next = row.status === '해지' ? '사용중' : '해지';
-      const result = await supabase.from('customers').update({ status: next, updated_at: new Date().toISOString() }).eq('id', row.id);
-      if (result.error) $('customerError').textContent = result.error.message;
-      else load();
-    };
-  });
-  new MutationObserver(enhanceCards).observe($('customerList'),{childList:true});
+  $("customerList").onclick = async (event) => {
+    const button = event.target.closest("button");
+    const row = rows.find(item => item.id === button?.closest("[data-record]")?.dataset.record);
+    if (!button || !row) return;
+    if (button.hasAttribute("data-edit")) return open(row);
+    if (button.hasAttribute("data-contact")) return saveVcard(row);
+    if (button.hasAttribute("data-message")) {
+      const date = dueInfo(row.activation_date)?.date;
+      if (!date) return;
+      const ownerId = row.owner_id === me.id ? me.id : null;
+      return showPreview("충전 안내 문자 미리보기", rechargeSmsMessage(ownerId, date),
+        "문자 앱이 열리면 전송 버튼은 직접 눌러 주세요.", rechargeSmsUrl(ownerId, row.phone, date));
+    }
+    if (row.owner_id !== me.id || viewOwner) return;
+    if (button.hasAttribute("data-more")) return openRowMenu(button, row);
+    if (button.hasAttribute("data-status")) {
+      button.disabled = true;
+      const next = row.status === "해지" ? "사용중" : "해지";
+      const { error } = await supabase.from("customers").update({ status: next, updated_at: new Date().toISOString() }).eq("id", row.id);
+      button.disabled = false;
+      if (error) $("customerError").textContent = friendlyError(error);
+      else await load();
+    }
+  };
   let centerListLoaded=false;const fillCenterList=()=>{if(centerListLoaded)return;centerListLoaded=true;let store=null;try{store=localStorage}catch{}const show=names=>{const list=document.getElementById('visitBranchList');if(list)list.innerHTML=names.map(n=>`<option value="${esc(n)}"></option>`).join('')};loadCenterNames({storage:store,onUpdate:show}).then(show)};
   const syncChoices=()=>{dialog.querySelectorAll('[data-choice]').forEach(group=>group.querySelectorAll('button').forEach(button=>button.classList.toggle('active',button.dataset.value===$(group.dataset.choice).value)));const branchField=$('visitBranchField');if(branchField){branchField.hidden=!showsVisitBranch($('cMethod').value);if(!branchField.hidden)fillCenterList()}};
   const todayStr=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
-  const open=r=>{const edit=!r||r.owner_id===me.id;$('customerTitle').textContent=r?(edit?'고객 정보 수정':'공유 고객 상세'):'고객 등록';const values={cId:r?.id,cDate:r?.activation_date||(r?'':todayStr()),cMember:r?.member_no,cSeller:r?.seller,cName:r?.name,cPhone:r?.phone,cContactPhone:r?.contact_phone,cNetwork:r?.network,cPlan:r?.plan,cType:r?.activation_type||'신규',cSubscription:r?.subscription_type||'선불',cMethod:r?.activation_method||'플랫폼',cPayment:r?.payment_method||'',cSource:r?.source||'메인블로그',cManager:r?.manager||(r?'':me.name),cContract:r?.contract_months||0,cProcess:r?.process_no,cMemo:r?.memo,cVisitBranch:r?.visit_branch};Object.entries(values).forEach(([id,v])=>$(id).value=v||'');syncChoices();dialog.querySelectorAll('input,select,textarea').forEach(x=>x.disabled=!edit);dialog.querySelector('[type=submit]').hidden=!edit;dialog.querySelector(`[data-entry="${r?'direct':'paste'}"]`).click();dialog.showModal()};
-  async function load(){const{data,error}=await supabase.from('customers').select('*').order('activation_date',{ascending:false,nullsFirst:false});if(error){$('customerError').textContent=friendlyError(error);return}rows=data||[];render()}
-  async function remove(id){if(!confirm('고객 정보를 삭제할까요?'))return;const{error}=await supabase.from('customers').delete().eq('id',id);if(error)$('customerError').textContent=friendlyError(error);else load()}
+  const open=r=>{const edit=!viewOwner&&(!r||r.owner_id===me.id);$('customerFormError').textContent='';$('consumerExtraFields').parentElement.open=false;$('customerTitle').textContent=r?(edit?'소비자 정보 수정':'공유 소비자 상세'):'소비자 등록';const values={cId:r?.id,cDate:r?.activation_date||(r?'':todayStr()),cMember:r?.member_no,cSeller:r?.seller,cName:r?.name,cPhone:r?.phone,cContactPhone:r?.contact_phone,cNetwork:r?.network,cPlan:r?.plan,cType:r?.activation_type||'신규',cSubscription:r?.subscription_type||'선불',cMethod:r?.activation_method||'플랫폼',cPayment:r?.payment_method||'',cSource:r?.source||'메인블로그',cManager:r?.manager||(r?'':me.name),cContract:r?.contract_months||0,cProcess:r?.process_no,cMemo:r?.memo,cVisitBranch:r?.visit_branch};Object.entries(values).forEach(([id,v])=>$(id).value=v||'');syncChoices();dialog.querySelectorAll('input,select,textarea,[data-choice] button,#favSellerSave').forEach(x=>x.disabled=!edit);dialog.querySelector('.consumer-tabs').hidden=!edit;dialog.querySelector('[type=submit]').hidden=!edit;dialog.querySelector(`[data-entry="${r?'direct':'paste'}"]`).click();dialog.showModal()};
+  async function load() {
+    const { data, error } = await supabase.from("customers").select("*").order("activation_date", { ascending: false, nullsFirst: false });
+    if (!screen.isConnected) return;
+    if (error) {
+      $("customerError").textContent = friendlyError(error);
+      return;
+    }
+    rows = data || [];
+    const picker = $("customerMonthlyPrice");
+    const selected = picker.value;
+    const plans = [...new Set(rows.map(row => row.plan).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ko"));
+    picker.options.length = 2;
+    for (const plan of plans) picker.add(new Option(plan, plan));
+    picker.value = [...picker.options].some(option => option.value === selected) ? selected : "";
+    render();
+  }
   const applyParsed=p=>{$('cProcess').value=p.process_no;$('cName').value=p.name;$('cPhone').value=p.phone;$('cContactPhone').value=p.contact_phone;$('cNetwork').value=p.network;$('cPlan').value=p.plan;$('cType').value=p.activation_type;$('cSubscription').value=p.subscription_type;dialog.querySelector('[data-entry="direct"]').click()};
   const applyParsedVisit=p=>{
     $('cMethod').value='지점방문';
@@ -510,17 +676,17 @@ export async function customersPage(root,me,options){
     alertView = alertView === 'groups' ? null : 'groups';
     render();
   };
-  dialog.querySelectorAll('[data-entry]').forEach(b=>b.onclick=()=>{const mode=b.dataset.entry;dialog.querySelectorAll('[data-entry]').forEach(x=>x.classList.toggle('active',x===b));$('entryImport').hidden=mode==='direct';$('entryFile').hidden=!['backup','capture','visit'].includes(mode);$('entryText').hidden=['capture','visit'].includes(mode);$('entryParse').hidden=['capture','visit'].includes(mode);$('entryHint').textContent=mode==='backup'?'카톡 대화 내보내기 .txt에서 개통 메시지를 일괄 등록합니다.':mode==='capture'?'캡처본을 선택하면 OCR로 자동 인식합니다.':mode==='visit'?'센터방문 개통 요청서 이미지를 선택하면 OCR로 자동 인식합니다. 전화번호는 개통 완료 후 직접 입력해주세요.':'카톡 메시지를 그대로 붙여넣으면 자동으로 채웁니다.';if(['backup','capture','visit'].includes(mode))$('entryFile').click()});
+  dialog.querySelectorAll('[data-entry]').forEach(b=>b.onclick=()=>{const mode=b.dataset.entry;dialog.querySelectorAll('[data-entry]').forEach(x=>{x.classList.toggle('active',x===b);x.setAttribute('aria-pressed',String(x===b))});$('entryImport').hidden=mode==='direct';$('entryFile').hidden=!['backup','capture','visit'].includes(mode);$('entryText').hidden=['capture','visit'].includes(mode);$('entryParse').hidden=['capture','visit'].includes(mode);$('entryHint').textContent=mode==='backup'?'카톡 대화 내보내기 .txt에서 개통 메시지를 일괄 등록합니다.':mode==='capture'?'캡처본을 선택하면 OCR로 자동 인식합니다.':mode==='visit'?'센터방문 개통 요청서 이미지를 선택하면 OCR로 자동 인식합니다. 전화번호는 개통 완료 후 직접 입력해주세요.':'카톡 메시지를 그대로 붙여넣으면 자동으로 채웁니다.';if(['backup','capture','visit'].includes(mode))$('entryFile').click()});
   $('entryFile').onchange=async e=>{const file=e.target.files[0];if(!file)return;const mode=dialog.querySelector('[data-entry].active')?.dataset.entry;try{if(file.type.startsWith('image/')){$('entryHint').textContent='OCR 엔진 준비 중...';const onProgress=m=>{if(m.status==='recognizing text')$('entryHint').textContent=`텍스트 인식 중 ${Math.round((m.progress||0)*100)}%`};if(mode==='visit'){let fullText='',sellerBlockText='',rateBlockText='',source='cloud';try{$('entryHint').textContent='클라우드 OCR로 인식 중...';fullText=await cloudOcrVisitForm(file)}catch(cloudError){source='local';$('entryHint').textContent=`클라우드 OCR 실패(${cloudError.message}), 로컬 OCR로 재시도 중...`;const Tesseract=await loadOcr();({fullText,sellerBlockText,rateBlockText}=await ocrVisitForm(file,Tesseract,onProgress))}console.log(`[방문개통 OCR: ${source==='cloud'?'CLOVA OCR':'로컬 Tesseract'}]`,fullText,sellerBlockText,rateBlockText);applyParsedVisit(parseVisitForm(fullText,sellerBlockText,rateBlockText));return}const Tesseract=await loadOcr(),result=await Tesseract.recognize(file,'kor+eng',{logger:onProgress});applyParsed(parseActivation(result.data.text||''));return}const text=await file.text(),items=backupBlocks(text);if(!items.length)throw Error('개통 메시지를 찾지 못했습니다.');if(!confirm(`${items.length}건을 고객으로 일괄 등록할까요?`))return;const{error}=await supabase.from('customers').insert(items.map(importedRow));if(error)throw error;dialog.close();await load()}catch(error){$('entryHint').textContent=error.message}};
   $('entryParse').onclick=()=>applyParsed(parseActivation($('entryText').value));
-  root.querySelectorAll('[data-scope]').forEach(b=>b.onclick=()=>{scope=b.dataset.scope;root.querySelectorAll('[data-scope]').forEach(x=>x.classList.toggle('active',x===b));render()});
+  screen.querySelectorAll('[data-scope]').forEach(b=>b.onclick=()=>{scope=b.dataset.scope;alertView=null;render()});
   // 요금제 칸: 통신사에 맞는 목록(앤텔레콤 요금제 표)을 보여주고, 목록에서 고르면 짧은 표기(396·기본1 등)가 들어간다.
   const refreshPlanList=()=>{$('planList').innerHTML=plansFor($('cNetwork').value).map(p=>`<option value="${esc(p.short)}" label="${esc(planLabel(p))}"></option>`).join('')};
   $('cNetwork').addEventListener('change',refreshPlanList);
   $('cPlan').addEventListener('focus',refreshPlanList);
   $('cPlan').addEventListener('change',()=>{if($('cNetwork').value)return;const hits=plansFor('').filter(p=>p.short===$('cPlan').value.trim());if(hits.length&&hits.every(p=>p.network===hits[0].network))$('cNetwork').value=hits[0].network});
-  $('customerForm').onsubmit=async e=>{e.preventDefault();const id=$('cId').value,value={owner_id:me.id,activation_date:$('cDate').value||null,member_no:$('cMember').value||null,seller:$('cSeller').value.trim()||null,name:contactName({name:$('cName').value.trim(),network:$('cNetwork').value||null,plan:$('cPlan').value||null,activation_date:$('cDate').value||null}),phone:$('cPhone').value||null,contact_phone:$('cContactPhone').value||null,network:$('cNetwork').value||null,plan:$('cPlan').value||null,activation_type:$('cType').value,subscription_type:$('cSubscription').value,activation_method:$('cMethod').value,payment_method:$('cPayment').value||null,source:$('cSource').value||null,manager:$('cManager').value||null,contract_months:Number($('cContract').value||0),process_no:$('cProcess').value||null,memo:$('cMemo').value||null,updated_at:new Date().toISOString()};const branchChange=visitBranchPatch($('cMethod').value,$('cVisitBranch').value,id?rows.find(item=>item.id===id)?.visit_branch:'');Object.assign(value,branchChange.patch);const saveRow=body=>id?supabase.from('customers').update(body).eq('id',id).select().single():supabase.from('customers').insert(body).select().single();let{data:savedRow,error}=await saveRow(value);if(error&&branchChange.branch&&isMissingBranchColumn(error)){delete value.visit_branch;value.memo=memoWithBranch(value.memo,branchChange.branch);({data:savedRow,error}=await saveRow(value))}if(error)$('customerError').textContent=error.message;else{dialog.close();await load();if(!id){const picked=await askAmount('신규양도 금액 입력','새로 등록한 고객의 신규양도 금액을 입력하면 그 날짜의 활동 기록에 자동으로 더해집니다.',{presetCustomer:savedRow?{id:savedRow.id,name:savedRow.name}:null,date:value.activation_date});if(picked?.amount)await recordTransfer('new_transfer',picked.amount,picked.customer,picked.date,picked.npay)}}};
-  $('transferAdd').onclick=async()=>{const picked=await askAmount('신규개통양도 입력','고객을 선택하고 금액·날짜를 입력하면 그 날짜의 활동 기록에 자동으로 더해집니다. 이전 자료를 입력할 땐 날짜를 바꿔주세요.',{needCustomer:true});if(picked?.amount)await recordTransfer('new_transfer',picked.amount,picked.customer,picked.date,picked.npay)};
+  $('customerForm').onsubmit=async e=>{e.preventDefault();const id=$('cId').value;if(viewOwner||(id&&!rows.some(row=>row.id===id&&row.owner_id===me.id)))return;$('customerFormError').textContent='';const value={owner_id:me.id,activation_date:$('cDate').value||null,member_no:$('cMember').value||null,seller:$('cSeller').value.trim()||null,name:contactName({name:$('cName').value.trim(),network:$('cNetwork').value||null,plan:$('cPlan').value||null,activation_date:$('cDate').value||null}),phone:$('cPhone').value||null,contact_phone:$('cContactPhone').value||null,network:$('cNetwork').value||null,plan:$('cPlan').value||null,activation_type:$('cType').value,subscription_type:$('cSubscription').value,activation_method:$('cMethod').value,payment_method:$('cPayment').value||null,source:$('cSource').value||null,manager:$('cManager').value||null,contract_months:Number($('cContract').value||0),process_no:$('cProcess').value||null,memo:$('cMemo').value||null,updated_at:new Date().toISOString()};const branchChange=visitBranchPatch($('cMethod').value,$('cVisitBranch').value,id?rows.find(item=>item.id===id)?.visit_branch:'');Object.assign(value,branchChange.patch);const saveRow=body=>id?supabase.from('customers').update(body).eq('id',id).select().single():supabase.from('customers').insert(body).select().single();let{data:savedRow,error}=await saveRow(value);if(error&&branchChange.branch&&isMissingBranchColumn(error)){delete value.visit_branch;value.memo=memoWithBranch(value.memo,branchChange.branch);({data:savedRow,error}=await saveRow(value))}if(error)$('customerFormError').textContent=friendlyError(error);else{dialog.close();await load();if(!id){const picked=await askAmount('신규양도 금액 입력','새로 등록한 고객의 신규양도 금액을 입력하면 그 날짜의 활동 기록에 자동으로 더해집니다.',{presetCustomer:savedRow?{id:savedRow.id,name:savedRow.name}:null,date:value.activation_date});if(picked?.amount)await recordTransfer('new_transfer',picked.amount,picked.customer,picked.date,picked.npay)}if(screen.isConnected)showSuccess('저장되었습니다.','변경한 내용이 소비자 목록에 반영되었습니다.')}};
+  $('transferAdd').onclick=async()=>{const picked=await askAmount('신규개통양도 입력','고객을 선택하고 금액·날짜를 입력하면 그 날짜의 활동 기록에 자동으로 더해집니다. 이전 자료를 입력할 땐 날짜를 바꿔주세요.',{needCustomer:true,date:options?.date});if(picked?.amount)await recordTransfer('new_transfer',picked.amount,picked.customer,picked.date,picked.npay)};
   $('transferImport').onclick=()=>$('transferImportFile').click();
   $('transferTemplate').onclick=async()=>{
     const status=$('transferImportStatus');
@@ -573,7 +739,7 @@ export async function customersPage(root,me,options){
   };
   $('repurchaseAdd').onclick=()=>{$('repurchasePhone').value='';$('repurchaseMatches').innerHTML='';$('repurchaseAmountForm').hidden=true;repurchaseTarget=null;repurchaseDialog.showModal();$('repurchasePhone').focus()};
   $('repurchaseClose').onclick=()=>repurchaseDialog.close();
-  const selectRepurchase=row=>{repurchaseTarget=row;$('repurchaseSelected').textContent=`${row.name} (개통 ${phone(row.phone)||'-'} · 연락 ${phone(row.contact_phone)||'-'}) 고객`;$('repurchaseAmountForm').hidden=false;$('repurchaseValue').value='';$('repurchaseDate').value=localDate();$('repurchaseNpay').checked=false;$('repurchaseValue').focus()};
+  const selectRepurchase=row=>{repurchaseTarget=row;$('repurchaseSelected').textContent=`${row.name} (개통 ${phone(row.phone)||'-'} · 연락 ${phone(row.contact_phone)||'-'}) 고객`;$('repurchaseAmountForm').hidden=false;$('repurchaseValue').value='';$('repurchaseDate').value=options?.date||localDate();$('repurchaseNpay').checked=false;$('repurchaseValue').focus()};
   $('repurchasePhone').oninput=()=>{
     const digits=$('repurchasePhone').value.replace(/\D/g,'');
     $('repurchaseAmountForm').hidden=true;repurchaseTarget=null;
@@ -583,9 +749,20 @@ export async function customersPage(root,me,options){
     $('repurchaseMatches').querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>selectRepurchase(rows.find(r=>r.id===b.dataset.id)))
   };
   $('repurchaseBack').onclick=()=>{$('repurchaseAmountForm').hidden=true;repurchaseTarget=null};
-  $('repurchaseSkip').onclick=()=>{repurchaseTarget=null;$('repurchaseSelected').textContent='특정 고객 지정 없이 등록합니다.';$('repurchaseAmountForm').hidden=false;$('repurchaseValue').value='';$('repurchaseDate').value=localDate();$('repurchaseNpay').checked=false;$('repurchaseValue').focus()};
+  $('repurchaseSkip').onclick=()=>{repurchaseTarget=null;$('repurchaseSelected').textContent='특정 고객 지정 없이 등록합니다.';$('repurchaseAmountForm').hidden=false;$('repurchaseValue').value='';$('repurchaseDate').value=options?.date||localDate();$('repurchaseNpay').checked=false;$('repurchaseValue').focus()};
   $('repurchaseAmountForm').onsubmit=async e=>{e.preventDefault();const amount=Number($('repurchaseValue').value||0);if(amount>0)await recordTransfer('repurchase',amount,repurchaseTarget?{id:repurchaseTarget.id,name:repurchaseTarget.name}:null,$('repurchaseDate').value||localDate(),$('repurchaseNpay').checked);repurchaseDialog.close()};
   await Promise.all([load(), loadPlanMessage()]);
   renderTransferList();
-  if(options?.openAdd)open();
+  if (!screen.isConnected) return;
+  if (options?.openAdd) open();
+  if (options?.transfer === "new") $("transferAdd").click();
+  if (options?.transfer === "recharge") $("repurchaseAdd").click();
+  if (options?.cancelTransfer) {
+    $("customerActions").open = true;
+    $("transferList").closest("details").open = true;
+    const { data: record, error } = await supabase.from("transfer_records").select("*")
+      .eq("owner_id", me.id).eq("id", options.cancelTransfer).maybeSingle();
+    if (error || !record) $("customerError").textContent = error ? friendlyError(error) : "양도 기록을 찾을 수 없습니다.";
+    else await cancelTransfer(record);
+  }
 }
