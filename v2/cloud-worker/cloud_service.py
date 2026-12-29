@@ -613,6 +613,36 @@ def worker_claim():
         return jsonify({"ok": False, "message": str(exc)}), 500
 
 
+@app.route("/worker/progress", methods=["POST", "OPTIONS"])
+def worker_progress():
+    """수집 PC가 진행 상황(예: 등록 회원 37/80명)을 작업 메시지로 올린다. 진행 중인 작업에만 쓴다."""
+    if request.method == "OPTIONS":
+        return "", 204
+    try:
+        user = user_from_request()
+        body = request.get_json(silent=True) or {}
+        job_id = str(body.get("jobId", "")).strip()
+        worker_id = pc_worker_id(user["id"], body.get("deviceId"))
+        if not job_id or not hmac.compare_digest(str(body.get("leaseToken", "")), lease_token(job_id, worker_id)):
+            raise PermissionError("수집 작업 인증이 만료되었습니다.")
+        owned_device(user["id"], str(uuid.UUID(str(body.get("deviceId", "")))))
+        message = " ".join(str(body.get("message") or "").split())[:200]
+        if message:
+            job_uuid = str(uuid.UUID(job_id))
+            admin_request(
+                f"nrc_sync_jobs?id=eq.{job_uuid}&status=eq.RUNNING", "PATCH",
+                {"message": message, "updated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())},
+                "return=minimal",
+            )
+        return jsonify({"ok": True})
+    except PermissionError as exc:
+        return jsonify({"ok": False, "message": str(exc)}), _auth_status(exc)
+    except (ValueError, TypeError):
+        return jsonify({"ok": False, "message": "작업 정보가 올바르지 않습니다."}), 400
+    except Exception as exc:
+        return jsonify({"ok": False, "message": str(exc)}), 500
+
+
 @app.route("/worker/complete", methods=["POST", "OPTIONS"])
 def worker_complete():
     if request.method == "OPTIONS":

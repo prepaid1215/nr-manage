@@ -110,7 +110,7 @@ export async function recordSetupCard(host, tools, { onDone, openCollection } = 
       await onDone?.();
     } catch (error) {
       if (!live()) return;
-      if (error?.isPending) status.textContent = `${error.message} 수집이 끝나면 이 탭을 다시 열어 주세요.`;
+      if (error?.isPending) status.textContent = `${error.message} 끝나면 기록 탭을 다시 열어 주세요.`;
       else {
         status.hidden = true;
         el("rsError").textContent = `기록을 받지 못했습니다: ${error?.message || error}`;

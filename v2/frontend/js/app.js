@@ -22,7 +22,7 @@ import { performancePage } from "./performance.js?v=20261213-11";
 import { manualClosePage } from "./manual-close.js?v=20261213-11";
 import { customTreePage } from "./custom-tree.js?v=20261213-21";
 import { closingLabPage } from "./closing-lab.js?v=20261215-6";
-import { recordsPage } from "./records.js?v=20261217-3";
+import { recordsPage } from "./records.js?v=20261229-1";
 import { scheduleTimeNote, missingRecordSchedules, scheduleKind } from "./schedule-hint.js?v=20261212-5";
 import { teamPage } from "./team.js?v=20261101-10";
 import { localDate, monthRange } from "./date.js?v=20260829-25";
@@ -1632,20 +1632,23 @@ async function enqueueCollection(sourceAccountId = null) {
   return data;
 }
 async function waitForCollectionJob(jobId, onProgress) {
-  for (let index = 0; index < 450; index++) {
+  const startedAt = Date.now();
+  // 등록한 회원이 많으면 한 명씩 읽느라 20분 넘게 걸릴 수 있어 30분까지 기다린다.
+  for (let index = 0; index < 900; index++) {
     const { data, error } = await supabase
       .from("nrc_sync_jobs")
       .select("status,message,error")
       .eq("id", jobId)
       .single();
     if (error) throw error;
-    onProgress?.(data.message || "수집 진행 중...");
+    const minutes = Math.floor((Date.now() - startedAt) / 60000);
+    onProgress?.(`${data.message || "수집 진행 중..."}${minutes >= 1 ? ` · ${minutes}분 경과` : ""}`);
     if (data.status === "SUCCESS") return data;
     if (["ERROR", "CANCELLED"].includes(data.status))
       throw Error(data.error || data.message || "수집에 실패했습니다.");
     await new Promise((resolve) => setTimeout(resolve, 2000));
   }
-  const pending = Error("수집 요청은 계속 대기 중이며 온라인 승인 PC가 자동으로 처리합니다.");
+  const pending = Error("아직 수집 중입니다. 정상 진행 중이니 이 화면을 닫거나 다른 탭에 다녀오셔도 됩니다. 수집 PC가 켜져 있으면 끝까지 처리합니다.");
   pending.isPending = true;
   throw pending;
 }

@@ -418,6 +418,29 @@ def _load_combined():
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def make_progress_reporter(device, job, interval=3.0, send=None):
+    """수집 진행 상황을 서버 작업 메시지로 올리는 함수를 만든다.
+
+    웹 화면이 "등록 회원 매출 읽는 중 (37/80명)"처럼 몇 명째인지 보여 주는 데 쓴다.
+    너무 자주 올리지 않고(interval초), 올리지 못해도(옛 서버·네트워크 오류) 수집은 계속한다.
+    """
+    send = send or (lambda body: _coordinator("/worker/progress", body, timeout=15))
+    state = {"at": 0.0, "last": None}
+
+    def report(text):
+        text = str(text or "").strip()[:200]
+        now = time.time()
+        if not text or text == state["last"] or now - state["at"] < interval:
+            return
+        state["at"], state["last"] = now, text
+        try:
+            send({"deviceId": device["id"], "jobId": job["id"], "leaseToken": job["leaseToken"], "message": text})
+        except Exception as exc:
+            log_throttled("progress-report", f"진행 상황을 서버에 올리지 못했습니다(수집은 계속합니다): {str(exc)[:160]}")
+
+    return report
+
+
 def tracked_members_from_job(job):
     """서버가 작업과 함께 준 '표에 등록한 하위 회원' 목록을 걸러서 쓴다(숫자 회원번호만, 최대 150개)."""
     items = []
@@ -454,6 +477,7 @@ def process_job(job):
         scraper_module.USER_ID = login_id
         scraper_module.USER_PW = credentials["password"]
         scraper_module.TRACKED_MEMBERS = tracked
+        scraper_module.PROGRESS = make_progress_reporter(device, job)
         try:
             closing_dates = _rest("rpc/pc_job_closing_dates", "POST",
                                   {"p_device": device["id"], "p_job": job["id"]})
@@ -464,6 +488,7 @@ def process_job(job):
                 run_combined()
         finally:
             scraper_module.TRACKED_MEMBERS = []
+            scraper_module.PROGRESS = None
         data = _load_combined()
         collected_account = str(data.get("sourceAccountId") or login_id).strip()
         if collected_account != login_id:

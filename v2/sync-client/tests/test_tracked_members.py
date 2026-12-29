@@ -49,6 +49,46 @@ class JobTests(unittest.TestCase):
         self.assertEqual(len(queue_worker.tracked_members_from_job({"trackedMembers": many})), 150)
 
 
+class ProgressTests(unittest.TestCase):
+    def test_scrape_reports_each_member_count(self):
+        messages = []
+        post = lambda page, path, form: sales(form["schUserId"])
+        with mock.patch.object(scraper, "open_page"), mock.patch.object(scraper, "_post_json", side_effect=post), \
+                mock.patch.object(scraper, "PROGRESS", messages.append):
+            scraper.scrape_tracked_members(FakePage(), TRACKED, ())
+        self.assertEqual(messages[0], "등록 회원 매출 읽는 중 (0/3명)")
+        self.assertEqual(messages[-1], "등록 회원 매출 읽는 중 (3/3명)")
+
+    def test_progress_failure_never_stops_collection(self):
+        def broken(_text):
+            raise RuntimeError("network down")
+        post = lambda page, path, form: sales(form["schUserId"])
+        with mock.patch.object(scraper, "open_page"), mock.patch.object(scraper, "_post_json", side_effect=post), \
+                mock.patch.object(scraper, "PROGRESS", broken):
+            results = scraper.scrape_tracked_members(FakePage(), TRACKED, ())
+        self.assertEqual(len(results), 3)
+
+    def test_reporter_throttles_and_survives_send_errors(self):
+        sent = []
+        clock = [100.0]
+        device, job = {"id": "dev"}, {"id": "job", "leaseToken": "tok"}
+        with mock.patch.object(queue_worker.time, "time", side_effect=lambda: clock[0]):
+            report = queue_worker.make_progress_reporter(device, job, interval=3.0, send=sent.append)
+            report("A")
+            clock[0] += 1
+            report("B")  # 3초 안이라 건너뜀
+            clock[0] += 3
+            report("B")
+            report("B")  # 같은 문구는 다시 올리지 않음
+            self.assertEqual([m["message"] for m in sent], ["A", "B"])
+            self.assertEqual(sent[0]["leaseToken"], "tok")
+
+            def failing(_body):
+                raise RuntimeError("404")
+            clock[0] += 10
+            queue_worker.make_progress_reporter(device, job, send=failing)("C")  # 오류가 밖으로 나오지 않음
+
+
 class ScrapeTrackedTests(unittest.TestCase):
     def run_scrape(self, tracked, post, page=None, skip=()):
         with mock.patch.object(scraper, "open_page"), mock.patch.object(scraper, "_post_json", side_effect=post):

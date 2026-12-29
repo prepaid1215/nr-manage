@@ -905,6 +905,19 @@ def read_search_context(page):
 
 # 수집 작업이 전달하는 '표에 등록한 하위 회원'. 통합 수집이 함께 조회한다(없으면 빈 목록).
 TRACKED_MEMBERS = []
+# 진행 상황을 서버 작업 메시지로 알리는 함수(문장 하나를 받는다). 없으면 알리지 않는다.
+PROGRESS = None
+
+
+def report_progress(text):
+    """진행 상황을 알린다. 알리지 못해도 수집은 계속한다."""
+    callback = PROGRESS
+    if not callback:
+        return
+    try:
+        callback(text)
+    except Exception:
+        pass
 
 
 def scrape_tracked_members(page, tracked, skip_ids=(), limit=150):
@@ -928,7 +941,8 @@ def scrape_tracked_members(page, tracked, skip_ids=(), limit=150):
         return []
     ctx['payDate'] = ctx.get('payDate') or datetime.now().strftime("%Y%m%d")
     results = []
-    for item in todo:
+    report_progress(f"등록 회원 매출 읽는 중 (0/{len(todo)}명)")
+    for index, item in enumerate(todo, 1):
         user_id = str(item['userId'])
         try:
             sales = fetch_member_sales(page, ctx, user_id, item.get('rankCd'), item.get('userName', ''))
@@ -941,6 +955,7 @@ def scrape_tracked_members(page, tracked, skip_ids=(), limit=150):
             })
         except Exception as exc:
             print(f"    ⚠ 등록 회원 {user_id} 조회 실패: {exc}")
+        report_progress(f"등록 회원 매출 읽는 중 ({index}/{len(todo)}명)")
     print(f"  → 등록 회원 {len(results)}/{len(todo)}개 조회 완료")
     return results
 
@@ -1331,11 +1346,13 @@ def scrape_combined_json(page, closing_dates=()):
     print(f"🔗 계보+NV 통합 JSON 생성 시작")
     print(f"{'='*50}")
 
+    report_progress("계보 읽는 중")
     rstLst = scrape_genealogy(page)
     if not rstLst:
         print("❌ 계보 데이터 없음. 중단.")
         return None
 
+    report_progress(f"계보 {len(rstLst)}명 매출 읽는 중")
     members = scrape_member_nv(page, rstLst)
 
     # 표에 등록한 10단계 밖 하위 회원도 함께 조회한다. 실패해도 기존 수집은 계속한다.
@@ -1345,6 +1362,7 @@ def scrape_combined_json(page, closing_dates=()):
     except Exception as exc:
         print(f"⚠️ 등록 회원 조회를 건너뜁니다: {exc}")
 
+    report_progress("소비자회선 읽는 중")
     # 같은 로그인 세션에서 메인 소비자회선 총계와 KT/LG 목록도 함께 갱신한다.
     # 상세 회선은 PC에만 저장하고 Supabase 통합 JSON에는 집계값만 넣는다.
     main_stats = {}
