@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "release": 2026122101,
-  "collectorVersion": "20261221-railway-1",
-  "builtAt": "2026-12-21T15:12:14.928837+09:00",
-  "bytes": 58051730,
-  "sha256": "e608afe8e27eb29fb8b157bd23255576b8151088e9fd2de152d31fdf7192b6e2"
+  "release": 2026122901,
+  "collectorVersion": "20261229-progress-1",
+  "builtAt": "2026-12-29T07:16:48.181936+00:00",
+  "bytes": 60063969,
+  "sha256": "fa6e5d0f12ce7baa6351c1f6121d73b04f809625bfd72d72a9ee301b6f48d1cb"
 }
