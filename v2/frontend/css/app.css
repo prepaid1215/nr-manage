@@ -539,7 +539,7 @@ body:has(.cl-sec:fullscreen) .cl-float{display:none!important}
 .rc-ptab[draggable="true"]{cursor:grab}.rc-ptab.dragging{opacity:.45}.rc-ptab.dragover{outline:2px dashed var(--brand);outline-offset:2px}
 .rc-ptab a[data-rc-move]{padding:9px 3px;font-size:11px}.rc-ptab.active a[data-rc-move]{color:#fff}
 /* PC: 기록 표는 안쪽 스크롤 없이 페이지 스크롤 하나로 본다(머리글·날짜 칸은 화면에 붙어 따라온다). 표가 카드보다 넓으면 테두리째 옆으로 늘어난다. */
-@media(min-width:1000px){.rc-wrap{overflow:auto;max-height:calc(100vh - 150px);width:100%;min-width:0;max-width:100%;overscroll-behavior-x:contain}.rc-wrap .rc-table.rc-grid{width:max-content;min-width:100%}}
+@media(min-width:1000px){.rc-wrap{overflow:auto;max-height:calc(100vh - 150px);width:100%;min-width:0;max-width:100%;overscroll-behavior-x:contain}.rc-wrap .rc-table.rc-grid{width:max-content;min-width:0}.rc-wrap .rc-table.rc-grid .num{min-width:120px}}
 .rc-ptab-add{margin:0;width:42px;padding:8px 0;border:1px dashed var(--line);border-radius:12px;background:#fff;color:var(--brand);font-size:20px;line-height:1;box-shadow:none}
 #rcAddPerson{width:100%;max-width:300px;margin:0 0 8px}
 .rc-grid .rc-stick,.rc-grid .rc-dayno{position:sticky;left:0;z-index:2;background:#f7f9fc;min-width:110px}
