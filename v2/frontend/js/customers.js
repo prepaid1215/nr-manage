@@ -366,6 +366,9 @@ export async function customersPage(root,me,options){
   for (const child of [...directFields.children]) {
     if (child.matches("label, .choice-block")) $("consumerExtraFields").append(child);
   }
+  // 개통방법(플랫폼·앤스마트·지점방문)은 매번 고르는 값이라 '추가 정보'를 열지 않아도 바로 보이게 소비자 정보 쪽에 둔다.
+  const methodBlock = $("consumerExtraFields").querySelector('[data-choice="cMethod"]')?.closest(".choice-block");
+  if (methodBlock) $("consumerFields").append(methodBlock, $("visitBranchField"));
   for (const mode of dialog.querySelectorAll("[data-entry]")) mode.setAttribute("aria-pressed", String(mode.classList.contains("active")));
   $('customerSettings').insertAdjacentHTML('beforeend', `<details class="transfer-history plan-message-settings" id="plan396MessageSettings" hidden>
     <summary>396 안내 문자 편집</summary>
@@ -541,7 +544,7 @@ export async function customersPage(root,me,options){
         ${due?.alert && row.phone ? '<button class="action" data-message type="button">충전 안내 문자</button>' : ""}
         ${showPlanOffer ? planOffer : ""}</td>
       <td class="more-cell">${owner
-        ? '<button class="row-more" data-more type="button" aria-label="더보기" aria-haspopup="menu" aria-expanded="false">···</button>'
+        ? '<button class="row-more row-contact" data-contact type="button" aria-label="연락처 저장" title="연락처 저장">📇</button><button class="row-more" data-more type="button" aria-label="더보기" aria-haspopup="menu" aria-expanded="false">···</button>'
         : '<button class="row-more" data-contact type="button" aria-label="연락처 저장" title="연락처 저장">📇</button>'}</td>
     </tr>`;
   }

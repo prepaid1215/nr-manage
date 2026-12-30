@@ -26,7 +26,7 @@ export async function isAppAdmin() {
 }
 
 export async function adminPage(root) {
-  root.innerHTML = `<section class="card"><div class="section-head"><div><h2>오류확인 사용현황</h2><p class="help">가입자별 접속·수집·마감 사용 현황입니다. 비밀번호와 입력 내용은 기록하지 않습니다.</p></div><button id="adminReload" class="secondary compact" type="button">새로고침</button></div><div id="adminSummary" class="admin-summary"></div><label>사용자 검색<input id="adminSearch" type="search" placeholder="이름, 앱 아이디, 회원번호"></label><div id="adminError" class="error"></div></section><section class="card"><h2>가입자 현황</h2><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>사용자</th><th>최근 활동</th><th>최근 화면</th><th>수집 (성공/실패)</th><th>마감 계획</th></tr></thead><tbody id="adminUsers"></tbody></table></div></section><section class="card"><div class="section-head"><div><h2>최근 수집 작업</h2><p class="help">수집 한 건마다 누가 요청했고 어느 PC가 처리했는지 보여줍니다. PC 소유자가 요청자와 다르면 함께 표시합니다.</p></div><label style="display:flex;align-items:center;gap:6px;white-space:nowrap"><input id="adminJobsFailedOnly" type="checkbox" style="width:auto"> 실패만</label></div><div id="adminJobsError" class="error"></div><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>요청 시각</th><th>요청자</th><th>처리 PC</th><th>결과</th></tr></thead><tbody id="adminJobs"></tbody></table></div></section><section class="card"><h2>최근 행동</h2><div id="adminEvents" class="admin-events"></div></section><dialog id="adminGenealogyDialog" class="member-dialog admin-genealogy-dialog"><div class="dialog-head"><h2 id="adminGenealogyTitle">사용자 계보도</h2><button class="secondary compact" id="adminGenealogyDownload" type="button" hidden>💾 JSON 다운로드</button><button id="adminGenealogyClose" type="button">×</button></div><div class="admin-genealogy-body"><p id="adminGenealogyMeta" class="help"></p><div class="nrc-week-nav" id="adminWeekNav" hidden><button type="button" id="adminWeekPrev" aria-label="이전 주차">◀</button><b id="adminWeekTitle"></b><button type="button" id="adminWeekNext" aria-label="다음 주차">▶</button><span class="rc-badge" id="adminWeekBadge">최신</span><span class="nrc-week-phase" id="adminWeekPhase" hidden><button type="button" data-phase="before" class="active">마감 전</button><button type="button" data-phase="after">마감 후</button></span></div><div id="adminPlanSummary" class="admin-plan-summary"></div><div id="adminGenealogyError" class="error"></div><div class="tree-focus-bar admin-tree-tools"><span>기준: <b id="adminTreeFocus">-</b></span><div><button class="secondary compact" id="adminTreeHome" type="button">맨 위로</button><button class="secondary compact" id="adminTreeUp" type="button">상위로</button><span class="tree-zoom-controls"><button class="secondary compact" id="adminZoomOut" type="button">−</button><button class="secondary compact" id="adminZoomReset" type="button">100%</button><button class="secondary compact" id="adminZoomIn" type="button">＋</button></span></div></div><p class="help">회원을 클릭하면 그 사람을 맨 위로 놓고 다시 그립니다. 빈 공간을 끌면 계보도가 이동하고, Shift + 마우스 휠(맥 트랙패드는 핀치)로 확대·축소합니다.</p><div id="adminGenealogyTree" class="box-tree pannable-tree"><div class="tree-stage" id="adminGenealogyStage"><p class="help">계보도를 불러오는 중...</p></div></div></div></dialog>`;
+  root.innerHTML = `<section class="card"><div class="section-head"><div><h2>오류확인 사용현황</h2><p class="help">가입자별 접속·수집·마감 사용 현황입니다. 비밀번호와 입력 내용은 기록하지 않습니다.</p></div><button id="adminReload" class="secondary compact" type="button">새로고침</button></div><div id="adminSummary" class="admin-summary"></div><label>사용자 검색<input id="adminSearch" type="search" placeholder="이름, 앱 아이디, 회원번호"></label><div id="adminError" class="error"></div></section><section class="card"><h2>가입자 현황</h2><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>사용자</th><th>최근 활동</th><th>최근 화면</th><th>수집 (성공/실패)</th><th>마감 계획</th></tr></thead><tbody id="adminUsers"></tbody></table></div></section><section class="card"><div class="section-head"><div><h2>최근 수집 작업</h2><p class="help">수집 한 건마다 누가 요청했고 어느 PC가 처리했는지 보여줍니다. PC 소유자가 요청자와 다르면 함께 표시합니다.</p><p id="adminJobsFilter" class="help" hidden></p></div><label style="display:flex;align-items:center;gap:6px;white-space:nowrap"><input id="adminJobsFailedOnly" type="checkbox" style="width:auto"> 실패만</label></div><div id="adminJobsError" class="error"></div><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>요청 시각</th><th>요청자</th><th>처리 PC</th><th>결과</th></tr></thead><tbody id="adminJobs"></tbody></table></div></section><section class="card"><h2>최근 행동</h2><div id="adminEvents" class="admin-events"></div></section><dialog id="adminGenealogyDialog" class="member-dialog admin-genealogy-dialog"><div class="dialog-head"><h2 id="adminGenealogyTitle">사용자 계보도</h2><button class="secondary compact" id="adminGenealogyDownload" type="button" hidden>💾 JSON 다운로드</button><button id="adminGenealogyClose" type="button">×</button></div><div class="admin-genealogy-body"><p id="adminGenealogyMeta" class="help"></p><div class="nrc-week-nav" id="adminWeekNav" hidden><button type="button" id="adminWeekPrev" aria-label="이전 주차">◀</button><b id="adminWeekTitle"></b><button type="button" id="adminWeekNext" aria-label="다음 주차">▶</button><span class="rc-badge" id="adminWeekBadge">최신</span><span class="nrc-week-phase" id="adminWeekPhase" hidden><button type="button" data-phase="before" class="active">마감 전</button><button type="button" data-phase="after">마감 후</button></span></div><div id="adminPlanSummary" class="admin-plan-summary"></div><div id="adminGenealogyError" class="error"></div><div class="tree-focus-bar admin-tree-tools"><span>기준: <b id="adminTreeFocus">-</b></span><div><button class="secondary compact" id="adminTreeHome" type="button">맨 위로</button><button class="secondary compact" id="adminTreeUp" type="button">상위로</button><span class="tree-zoom-controls"><button class="secondary compact" id="adminZoomOut" type="button">−</button><button class="secondary compact" id="adminZoomReset" type="button">100%</button><button class="secondary compact" id="adminZoomIn" type="button">＋</button></span></div></div><p class="help">회원을 클릭하면 그 사람을 맨 위로 놓고 다시 그립니다. 빈 공간을 끌면 계보도가 이동하고, Shift + 마우스 휠(맥 트랙패드는 핀치)로 확대·축소합니다.</p><div id="adminGenealogyTree" class="box-tree pannable-tree"><div class="tree-stage" id="adminGenealogyStage"><p class="help">계보도를 불러오는 중...</p></div></div></div></dialog>`;
   const $ = (id) => document.getElementById(id);
   const openPasswordReset = installAdminPasswordReset(root);
   let users = [], genealogyModel = null, genealogyHomeId = null,
@@ -153,7 +153,7 @@ export async function adminPage(root) {
       [row.name, row.username, row.member_no].some((value) => String(value || "").toLowerCase().includes(query)),
     );
     $("adminUsers").innerHTML = filtered.length
-      ? filtered.map((row) => `<tr><td><b>${safe(row.name || "이름 없음")}</b><small>${safe(row.username || "-")} · ${safe(maskNo(row.member_no || "회원번호 없음"))}</small>${row.status === "ACTIVE" ? `<button class="secondary compact admin-reset-button" data-admin-reset="${safe(row.user_id)}" type="button">비밀번호 초기화</button>` : ""}</td><td>${safe(date(row.last_seen_at))}<small>기록 ${Number(row.event_count || 0).toLocaleString()}건</small></td><td>${safe(pageNames[row.last_page] || row.last_page || "-")}</td><td>${safe(date(row.last_snapshot_at))}<small>총 ${Number(row.collection_count || 0).toLocaleString()}회 · 성공 ${Number(row.job_success_count || 0).toLocaleString()} · 실패 ${Number(row.job_error_count || 0).toLocaleString()}</small>${row.last_snapshot_at ? `<button class="secondary compact admin-tree-button" data-admin-user="${safe(row.user_id)}" type="button">계보도 보기</button>` : ""}</td><td>진행 ${Number(row.draft_plan_count || 0)} · 완료 ${Number(row.done_plan_count || 0)}</td></tr>`).join("")
+      ? filtered.map((row) => `<tr><td><b>${safe(row.name || "이름 없음")}</b><small>${safe(row.username || "-")} · ${safe(maskNo(row.member_no || "회원번호 없음"))}</small>${row.status === "ACTIVE" ? `<button class="secondary compact admin-reset-button" data-admin-reset="${safe(row.user_id)}" type="button">비밀번호 초기화</button>` : ""}</td><td>${safe(date(row.last_seen_at))}<small>기록 ${Number(row.event_count || 0).toLocaleString()}건</small></td><td>${safe(pageNames[row.last_page] || row.last_page || "-")}</td><td>${safe(date(row.last_snapshot_at))}<small>총 ${Number(row.collection_count || 0).toLocaleString()}회 · 성공 ${Number(row.job_success_count || 0).toLocaleString()} · ${Number(row.job_error_count || 0) ? `<button class="admin-fail-link" data-admin-fail="${safe(row.user_id)}" type="button" title="이 사용자의 실패 작업 보기">실패 ${Number(row.job_error_count).toLocaleString()} ›</button>` : "실패 0"}</small>${row.last_snapshot_at ? `<button class="secondary compact admin-tree-button" data-admin-user="${safe(row.user_id)}" type="button">계보도 보기</button>` : ""}</td><td>진행 ${Number(row.draft_plan_count || 0)} · 완료 ${Number(row.done_plan_count || 0)}</td></tr>`).join("")
       : '<tr><td colspan="5">일치하는 사용자가 없습니다.</td></tr>';
   };
   const load = async () => {
@@ -185,11 +185,20 @@ export async function adminPage(root) {
       : '<p class="help">아직 기록된 행동이 없습니다.</p>';
   };
   const jobStatusNames = { SUCCESS: "성공", ERROR: "실패", RUNNING: "수집 중", CLAIMED: "배정됨", CANCELLED: "취소" };
+  let jobsUserId = "";
   const loadJobs = async () => {
     $("adminJobsError").textContent = "";
-    const { data, error } = await supabase.rpc("admin_recent_sync_jobs", {
-      p_limit: 100, p_only_failed: $("adminJobsFailedOnly").checked,
+    const filterBox = $("adminJobsFilter");
+    const filterUser = jobsUserId ? users.find((row) => row.user_id === jobsUserId) : null;
+    filterBox.hidden = !jobsUserId;
+    if (jobsUserId) {
+      filterBox.innerHTML = `<b>${safe(filterUser?.name || "선택한 사용자")}</b> 님의 작업만 보는 중 · <button class="admin-fail-link" id="adminJobsFilterClear" type="button">전체 보기</button>`;
+      $("adminJobsFilterClear").onclick = () => { jobsUserId = ""; loadJobs(); };
+    }
+    const { data: rawData, error } = await supabase.rpc("admin_recent_sync_jobs", {
+      p_limit: jobsUserId ? 300 : 100, p_only_failed: $("adminJobsFailedOnly").checked,
     });
+    const data = jobsUserId && rawData ? rawData.filter((row) => row.requester_id === jobsUserId) : rawData;
     if (error) {
       $("adminJobs").innerHTML = "";
       $("adminJobsError").textContent = friendlyError(error, "수집 작업을 불러오지 못했습니다. RUN_057을 먼저 실행해 주세요.");
@@ -223,6 +232,14 @@ export async function adminPage(root) {
     URL.revokeObjectURL(url);
   };
   $("adminUsers").onclick = async (event) => {
+    const failButton = event.target.closest("[data-admin-fail]");
+    if (failButton) {
+      jobsUserId = failButton.dataset.adminFail;
+      $("adminJobsFailedOnly").checked = true;
+      await loadJobs();
+      $("adminJobs").closest(".card").scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
     const resetButton = event.target.closest("[data-admin-reset]");
     if (resetButton) {
       const user = users.find((row) => row.user_id === resetButton.dataset.adminReset);

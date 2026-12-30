@@ -9,7 +9,7 @@ import {
 import {
   installRecoveryUi, signupQuiz, saveSignupQuiz, mountRecoverySettings, enforcePasswordChange,
 } from "./account-recovery.js?v=20261108-1";
-import { customersPage } from "./customers.js?v=20261225-1";
+import { customersPage } from "./customers.js?v=20261229-1";
 import { disableRechargePush } from "./recharge-tools.js?v=20261225-1";
 import { activityPage } from "./activity.js?v=20260916-4";
 import {
@@ -30,7 +30,7 @@ import { weekAt, weekDashboard, monthDates, nextDate, kstDate, closingRound, rev
 import { memberLineMetrics } from "./line-metrics.js?v=20261108-2";
 import { friendlyError } from "./errors.js?v=20260830-1";
 import { allowanceSimPage } from "./allowance-sim.js?v=20261217-6";
-import { adminPage, isAppAdmin } from "./admin.js?v=20261213-11";
+import { adminPage, isAppAdmin } from "./admin.js?v=20261230-1";
 import { runQueuedLookup } from "./lookup-queue.js?v=20261130-1";
 import { installShiftWheelZoom } from "./tree-zoom.js?v=20261213-9";
 // 계보도가 있는 모든 화면: Shift + 마우스 휠로 확대·축소(tree-zoom.js).

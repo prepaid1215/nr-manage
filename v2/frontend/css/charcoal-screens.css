@@ -491,3 +491,16 @@ body.theme-changing,body.theme-changing *{transition-property:background-color,c
   .customer-screen #rows .recharge-day th { display: block; text-align: left; }
   .customer-screen #rows .row-more { flex-shrink: 0; }
 }
+
+/* 휴대폰: 소비자 등록의 개통방법 줄은 두 칸을 다 쓰고, 목록 카드에서 연락처 저장(📇)을 ··· 메뉴 없이 바로 누른다. */
+.consumer-fields .full{grid-column:1/-1}
+.row-contact{display:none}
+@media(max-width:730px){
+  .row-contact{display:inline-grid;font-size:19px}
+  .customer-screen #rows .more-cell{white-space:nowrap}
+}
+@media(max-width:600px){
+  #rows tr[data-record] td:nth-child(8){display:flex;align-items:center}
+  #rows tr[data-record] td:nth-child(2){padding-right:84px}
+}
+.admin-fail-link{background:none;border:0;padding:0;font:inherit;color:#c0392b;text-decoration:underline;cursor:pointer}
