@@ -504,3 +504,4 @@ body.theme-changing,body.theme-changing *{transition-property:background-color,c
   #rows tr[data-record] td:nth-child(2){padding-right:84px}
 }
 .admin-fail-link{background:none;border:0;padding:0;font:inherit;color:#c0392b;text-decoration:underline;cursor:pointer}
+.rc-done{margin:4px 0 8px;color:#1a7f4b;font-weight:600}.rc-done.rc-done-warn{color:#b42318}
