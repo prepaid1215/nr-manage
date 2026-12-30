@@ -153,7 +153,7 @@ export async function adminPage(root) {
       [row.name, row.username, row.member_no].some((value) => String(value || "").toLowerCase().includes(query)),
     );
     $("adminUsers").innerHTML = filtered.length
-      ? filtered.map((row) => `<tr><td><b>${safe(row.name || "이름 없음")}</b><small>${safe(row.username || "-")} · ${safe(maskNo(row.member_no || "회원번호 없음"))}</small>${row.status === "ACTIVE" ? `<button class="secondary compact admin-reset-button" data-admin-reset="${safe(row.user_id)}" type="button">비밀번호 초기화</button>` : ""}</td><td>${safe(date(row.last_seen_at))}<small>기록 ${Number(row.event_count || 0).toLocaleString()}건</small></td><td>${safe(pageNames[row.last_page] || row.last_page || "-")}</td><td>${safe(date(row.last_snapshot_at))}<small>총 ${Number(row.collection_count || 0).toLocaleString()}회 · 성공 ${Number(row.job_success_count || 0).toLocaleString()} · ${Number(row.job_error_count || 0) ? `<button class="admin-fail-link" data-admin-fail="${safe(row.user_id)}" type="button" title="이 사용자의 실패 작업 보기">실패 ${Number(row.job_error_count).toLocaleString()} ›</button>` : "실패 0"}</small>${row.last_snapshot_at ? `<button class="secondary compact admin-tree-button" data-admin-user="${safe(row.user_id)}" type="button">계보도 보기</button>` : ""}</td><td>진행 ${Number(row.draft_plan_count || 0)} · 완료 ${Number(row.done_plan_count || 0)}</td></tr>`).join("")
+      ? filtered.map((row) => `<tr><td><b>${safe(row.name || "이름 없음")}</b><small>${safe(row.username || "-")} · ${safe(maskNo(row.member_no || "회원번호 없음"))}</small>${row.status === "ACTIVE" ? `<button class="secondary compact admin-reset-button" data-admin-reset="${safe(row.user_id)}" type="button">비밀번호 초기화</button>` : ""}</td><td>${safe(date(row.last_seen_at))}<small>기록 ${Number(row.event_count || 0).toLocaleString()}건</small></td><td>${safe(pageNames[row.last_page] || row.last_page || "-")}</td><td>${safe(date(row.last_snapshot_at))}<small>총 ${Number(row.collection_count || 0).toLocaleString()}회 · 성공 ${Number(row.job_success_count || 0).toLocaleString()} · ${Number(row.job_error_count || 0) ? `<button class="admin-fail-link" data-admin-fail="${safe(row.user_id)}" type="button" title="이 사용자의 실패 작업 보기">실패 ${Number(row.job_error_count).toLocaleString()} ›</button>` : "실패 0"}</small><button class="secondary compact admin-tree-button" data-admin-records="${safe(row.user_id)}" type="button">기록 확인</button>${row.last_snapshot_at ? `<button class="secondary compact admin-tree-button" data-admin-user="${safe(row.user_id)}" type="button">계보도 보기</button>` : ""}</td><td>진행 ${Number(row.draft_plan_count || 0)} · 완료 ${Number(row.done_plan_count || 0)}</td></tr>`).join("")
       : '<tr><td colspan="5">일치하는 사용자가 없습니다.</td></tr>';
   };
   const load = async () => {
@@ -232,6 +232,33 @@ export async function adminPage(root) {
     URL.revokeObjectURL(url);
   };
   $("adminUsers").onclick = async (event) => {
+    const recordsButton = event.target.closest("[data-admin-records]");
+    if (recordsButton) {
+      const user = users.find((row) => row.user_id === recordsButton.dataset.adminRecords);
+      recordsButton.disabled = true;
+      const { data, error } = await supabase.rpc("admin_user_record_status", { p_user_id: recordsButton.dataset.adminRecords });
+      recordsButton.disabled = false;
+      let dialog = $("adminRecordDialog");
+      if (!dialog) {
+        dialog = document.createElement("dialog");
+        dialog.id = "adminRecordDialog";
+        dialog.className = "member-dialog";
+        document.body.append(dialog);
+      }
+      const body = error
+        ? `<p class="error">${safe(friendlyError(error, "기록 상태를 불러오지 못했습니다. RUN_064를 먼저 실행해 주세요."))}</p>`
+        : (data || []).length
+          ? `<table class="admin-table"><thead><tr><th>NRC 계정</th><th>최근 기록일</th><th>등록 인원</th><th>그 날 기록</th></tr></thead><tbody>${data.map((row) => {
+              const missing = row.missing_names || [];
+              const ok = row.tracked_count > 0 && !missing.length;
+              return `<tr><td><b>${safe(row.acct)}</b></td><td>${safe(row.latest_date || "-")}<small>${row.last_collected_at ? `수집 ${safe(date(row.last_collected_at))}` : ""}</small></td><td>${Number(row.tracked_count)}명</td><td><b style="color:${ok ? "#1a7f4b" : missing.length ? "#b42318" : "inherit"}">${Number(row.recorded_count)}/${Number(row.tracked_count)}명</b>${missing.length ? `<small class="error">기록 없음: ${safe(missing.join(", "))}</small>` : ok ? "<small>등록한 사람 모두 기록됨</small>" : ""}</td></tr>`;
+            }).join("")}</tbody></table><p class="help">등록한 날의 기록은 없고, 등록 뒤 첫 수집이 끝난 다음 날부터 쌓입니다. 진행 중인 오늘 날짜는 비어 보일 수 있습니다.</p>`
+          : '<p class="help">이 사용자는 아직 기록 데이터가 없습니다.</p>';
+      dialog.innerHTML = `<div class="dialog-head"><h2>${safe(user?.name || "사용자")} 기록 확인</h2><button class="secondary compact" type="button" id="adminRecordClose">닫기</button></div>${body}`;
+      $("adminRecordClose").onclick = () => dialog.close();
+      dialog.showModal();
+      return;
+    }
     const failButton = event.target.closest("[data-admin-fail]");
     if (failButton) {
       jobsUserId = failButton.dataset.adminFail;
