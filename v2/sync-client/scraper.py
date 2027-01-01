@@ -105,6 +105,27 @@ def scrape_consumer_lines(page):
     print("📱 소비자 회선현황 수집 중...")
     open_page(page, "/myofficePlus/os/2/mybiz/osLinePresent")
 
+    # The NRC page fills the two policy tables after navigation commits. Wait for
+    # both tables to have actual data rows; networkidle alone can return while
+    # the page still shows its temporary "processing" table.
+    if hasattr(page, "wait_for_function"):
+        page.wait_for_function(
+            """() => {
+              const tables = Array.from(document.querySelectorAll('table'));
+              const rows = tables.filter(table => {
+                const first = table.querySelector('tbody tr');
+                if (!first) return false;
+                const cells = Array.from(first.querySelectorAll('td')).map(td => td.innerText.trim());
+                return cells.length >= 9 && /^(?:K|L)망/.test(cells[1] || '');
+              });
+              return rows.some(table => /^K망/.test(table.querySelector('tbody tr td:nth-child(2)')?.innerText.trim() || '') &&
+                         table.querySelectorAll('tbody tr').length > 0) &&
+                     rows.some(table => /^L망/.test(table.querySelector('tbody tr td:nth-child(2)')?.innerText.trim() || '') &&
+                         table.querySelectorAll('tbody tr').length > 0);
+            }""",
+            timeout=20000,
+        )
+
     html = page.content()
     soup = BeautifulSoup(html, "html.parser")
 
@@ -128,6 +149,11 @@ def scrape_consumer_lines(page):
         for tr in table.select("tbody tr, tr"):
             cells = [td.get_text(strip=True) for td in tr.select("td")]
             if len(cells) < 9:
+                continue
+            # NRC renders the table header as a <tr> with <td> cells. The
+            # network fallback below would otherwise classify that header as a
+            # real line whenever the table contains K망/L망 rows.
+            if cells[0] in ("회원번호", "구분") or cells[1] == "구분":
                 continue
 
             row_text = " ".join(cells)
@@ -159,6 +185,23 @@ def scrape_consumer_lines(page):
 
     if networks_seen != {"KT", "LG"}:
         raise RuntimeError("소비자 회선현황의 KT·LG 표를 모두 확인하지 못했습니다.")
+
+    if not result["KT망"] or not result["LG망"]:
+        raise RuntimeError("소비자 회선현황 KT·LG 상세 행이 비어 있어 저장을 중단했습니다.")
+
+    # The page prints each network's total immediately before its table. Refuse
+    # a partial parse so a successful job cannot silently replace current data.
+    for network, label in (("KT", "KT"), ("LG", "LG")):
+        match = re.search(
+            rf"소비자\s*정책\s*회선관리\s*\(\s*{label}\s*\).*?소비자\s*정책\s*회선\s*\(총\s*([\d,]+)\s*건\)",
+            page_text,
+            re.S,
+        )
+        if match:
+            expected = int(match.group(1).replace(",", ""))
+            actual = len(result["KT망" if network == "KT" else "LG망"])
+            if actual != expected:
+                raise RuntimeError(f"소비자 회선 {network} 표 행 수가 화면 합계와 달라 저장을 중단했습니다.")
 
     total = len(result["KT망"]) + len(result["LG망"])
     print(f"  → KT망 {len(result['KT망'])}건, LG망 {len(result['LG망'])}건 (총 {total}건)")
@@ -1383,11 +1426,8 @@ def scrape_combined_json(page, closing_dates=()):
         main_stats = scrape_main_stats(page) or {}
     except Exception as exc:
         print(f"⚠️ 메인 소비자회선 총계 수집 실패: {exc}")
-    try:
-        consumer_lines = scrape_consumer_lines(page)
-        consumer_lines_available = True
-    except Exception as exc:
-        print(f"⚠️ 소비자회선 목록 수집 실패: {exc}")
+    consumer_lines = scrape_consumer_lines(page)
+    consumer_lines_available = True
 
     consumer_by_member = {}
     genealogy_ids = [str(row.get('userId') or '') for row in rstLst]

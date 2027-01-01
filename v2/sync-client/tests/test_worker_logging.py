@@ -1,5 +1,6 @@
 import contextlib
 import io
+import json
 import sys
 import tempfile
 import unittest
@@ -63,7 +64,13 @@ class ProcessJobLogTests(unittest.TestCase):
         self.addCleanup(mock.patch.stopall)
 
     def test_success_is_logged_from_start_to_upload(self):
-        combined = {"sourceAccountId": "qndnjsqlsim", "rstLst": [{}] * 206, "trackedMembers": [{}, {}]}
+        combined = {
+            "sourceAccountId": "qndnjsqlsim", "rstLst": [{}] * 206, "trackedMembers": [{}, {}],
+            "consumerLinesAvailable": True, "consumerSummary": {"KT망": 1, "LG망": 1},
+        }
+        (queue_worker.DATA_DIR / "consumer_lines.json").write_text(
+            json.dumps({"KT망": [{}], "LG망": [{}]}), encoding="utf-8"
+        )
         with mock.patch.object(queue_worker, "run_combined"), mock.patch.object(queue_worker, "_load_combined", return_value=combined):
             text, error = captured(queue_worker.process_job, JOB)
         self.assertIsNone(error)

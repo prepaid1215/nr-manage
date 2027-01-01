@@ -553,10 +553,24 @@ def process_job(job):
             scraper_module.TRACKED_MEMBERS = []
             scraper_module.PROGRESS = None
         data = _load_combined()
-        if data.get("consumerLinesAvailable"):
-            data["consumerLines"] = json.loads(
-                (DATA_DIR / "consumer_lines.json").read_text(encoding="utf-8")
-            )
+        if data.get("consumerLinesAvailable") is not True:
+            raise RuntimeError("소비자 회선 상세 수집이 완료되지 않아 결과 업로드를 중단했습니다.")
+        lines_path = DATA_DIR / "consumer_lines.json"
+        if not lines_path.is_file():
+            raise RuntimeError("소비자 회선 상세 파일이 없어 결과 업로드를 중단했습니다.")
+        lines = json.loads(lines_path.read_text(encoding="utf-8"))
+        if (not isinstance(lines, dict) or not isinstance(lines.get("KT망"), list)
+                or not isinstance(lines.get("LG망"), list)):
+            raise RuntimeError("소비자 회선 상세 목록 형식이 올바르지 않아 결과 업로드를 중단했습니다.")
+        summary = data.get("consumerSummary") or {}
+        try:
+            expected_counts = (int(summary["KT망"]), int(summary["LG망"]))
+        except (KeyError, TypeError, ValueError) as exc:
+            raise RuntimeError("소비자 회선 요약 건수가 없어 결과 업로드를 중단했습니다.") from exc
+        actual_counts = (len(lines["KT망"]), len(lines["LG망"]))
+        if expected_counts != actual_counts or not all(actual_counts):
+            raise RuntimeError("소비자 회선 요약 건수와 상세 목록이 달라 결과 업로드를 중단했습니다.")
+        data["consumerLines"] = lines
         collected_account = str(data.get("sourceAccountId") or login_id).strip()
         if collected_account != login_id:
             raise RuntimeError(

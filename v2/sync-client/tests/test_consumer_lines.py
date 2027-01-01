@@ -41,6 +41,18 @@ class ConsumerLineTests(unittest.TestCase):
                 scraper.scrape_consumer_lines(FakePage(html))
         save.assert_not_called()
 
-
+    def test_screen_total_must_match_parsed_detail_rows(self):
+        html = """
+        <h2>소비자 정책 회선관리(KT)</h2><p>소비자 정책 회선 (총 2 건)</p>
+        <table><tbody><tr><td>회원번호</td><td>구분</td><td>전화번호</td><td>이름</td><td>일자</td><td>잔액</td><td>요금제</td><td>상태</td><td>내용</td></tr>
+        <tr><td>*123456</td><td>K망_선불</td><td>masked</td><td>홍*동</td><td>2026-12-01</td><td>0</td><td>선불</td><td>사용</td><td>정상</td></tr></tbody></table>
+        <h2>소비자 정책 회선관리(LG)</h2><p>소비자 정책 회선 (총 1 건)</p>
+        <table><tbody><tr><td>회원번호</td><td>구분</td><td>전화번호</td><td>이름</td><td>일자</td><td>잔액</td><td>유효기간</td><td>요금제</td><td>상태</td><td>내용</td></tr>
+        <tr><td>*123456</td><td>L망_선불</td><td>masked</td><td>김*수</td><td>2026-12-02</td><td>0</td><td>2027-01-01</td><td>선불</td><td>사용</td><td>정상</td></tr></tbody></table>
+        """
+        with patch.object(scraper, "open_page"), patch.object(scraper, "save_json") as save:
+            with self.assertRaisesRegex(RuntimeError, "KT 표 행 수"):
+                scraper.scrape_consumer_lines(FakePage(html))
+        save.assert_not_called()
 if __name__ == "__main__":
     unittest.main()
