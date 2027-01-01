@@ -115,39 +115,50 @@ def scrape_consumer_lines(page):
     }
 
     tables = soup.select("table")
+    page_text = soup.get_text(" ", strip=True)
+    if not tables or not re.search(r"(?:KT|K망)", page_text, re.I) or not re.search(r"(?:LG|L망)", page_text, re.I):
+        raise RuntimeError("소비자 회선현황의 KT·LG 표를 모두 확인하지 못했습니다.")
 
-    # KT망 테이블 파싱
-    kt_headers = ["회원번호", "구분", "전화번호", "소비자이름", "등록일자", "잔액", "요금제", "회선상태", "내용", "장려금설정", "장려금설정일자"]
-    # LG망 테이블 파싱 (유효기간 컬럼 추가)
-    lg_headers = ["회원번호", "구분", "전화번호", "소비자이름", "등록일자", "잔액", "유효기간", "요금제", "회선상태", "내용", "장려금설정", "장려금설정일자"]
-
-    for i, table in enumerate(tables):
-        rows = []
+    networks_seen = set()
+    for table in tables:
+        table_text = table.get_text(" ", strip=True)
+        table_network = "KT" if re.search(r"(?:KT|K망)", table_text, re.I) else "LG" if re.search(r"(?:LG|L망)", table_text, re.I) else None
+        if table_network:
+            networks_seen.add(table_network)
         for tr in table.select("tbody tr, tr"):
             cells = [td.get_text(strip=True) for td in tr.select("td")]
-            if not cells or len(cells) < 5:
+            if len(cells) < 9:
                 continue
 
-            # KT망 vs LG망 구분
-            망_type = None
-            for cell in cells:
-                if "K망" in cell:
-                    망_type = "KT"
-                    break
-                elif "L망" in cell:
-                    망_type = "LG"
-                    break
+            row_text = " ".join(cells)
+            network = "KT" if re.search(r"K망", row_text, re.I) else "LG" if re.search(r"L망", row_text, re.I) else table_network
+            if network not in ("KT", "LG"):
+                continue
+            networks_seen.add(network)
 
-            if 망_type == "KT" and len(cells) >= len(kt_headers):
-                rows.append(dict(zip(kt_headers, cells[:len(kt_headers)])))
-            elif 망_type == "LG" and len(cells) >= len(lg_headers):
-                rows.append(dict(zip(lg_headers, cells[:len(lg_headers)])))
-
-        if rows:
-            if rows[0].get("구분", "").startswith("K"):
-                result["KT망"].extend(rows)
+            # KT 표에는 기본 9개 항목 뒤 장려금 열이 붙고, LG 표에는 유효기간 열이 추가된다.
+            if network == "LG" and len(cells) >= 10:
+                plan_index = 7
             else:
-                result["LG망"].extend(rows)
+                plan_index = 6
+            if len(cells) <= plan_index + 2:
+                continue
+            row = {
+                "망": network,
+                "회원번호": cells[0],
+                "구분": cells[1],
+                "전화번호": cells[2],
+                "소비자이름": cells[3],
+                "등록일자": cells[4],
+                "잔액": cells[5],
+                "요금제": cells[plan_index],
+                "회선상태": cells[plan_index + 1],
+                "내용": cells[plan_index + 2],
+            }
+            result["KT망" if network == "KT" else "LG망"].append(row)
+
+    if networks_seen != {"KT", "LG"}:
+        raise RuntimeError("소비자 회선현황의 KT·LG 표를 모두 확인하지 못했습니다.")
 
     total = len(result["KT망"]) + len(result["LG망"])
     print(f"  → KT망 {len(result['KT망'])}건, LG망 {len(result['LG망'])}건 (총 {total}건)")
@@ -1367,12 +1378,14 @@ def scrape_combined_json(page, closing_dates=()):
     # 상세 회선은 PC에만 저장하고 Supabase 통합 JSON에는 집계값만 넣는다.
     main_stats = {}
     consumer_lines = {"KT망": [], "LG망": []}
+    consumer_lines_available = False
     try:
         main_stats = scrape_main_stats(page) or {}
     except Exception as exc:
         print(f"⚠️ 메인 소비자회선 총계 수집 실패: {exc}")
     try:
-        consumer_lines = scrape_consumer_lines(page) or consumer_lines
+        consumer_lines = scrape_consumer_lines(page)
+        consumer_lines_available = True
     except Exception as exc:
         print(f"⚠️ 소비자회선 목록 수집 실패: {exc}")
 
@@ -1417,6 +1430,7 @@ def scrape_combined_json(page, closing_dates=()):
             'LG망': len(consumer_lines.get('LG망', [])),
         },
         'consumerByMember': consumer_by_member,
+        'consumerLinesAvailable': consumer_lines_available,
     }
 
     if closing_dates:

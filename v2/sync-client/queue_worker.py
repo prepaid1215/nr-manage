@@ -553,6 +553,10 @@ def process_job(job):
             scraper_module.TRACKED_MEMBERS = []
             scraper_module.PROGRESS = None
         data = _load_combined()
+        if data.get("consumerLinesAvailable"):
+            data["consumerLines"] = json.loads(
+                (DATA_DIR / "consumer_lines.json").read_text(encoding="utf-8")
+            )
         collected_account = str(data.get("sourceAccountId") or login_id).strip()
         if collected_account != login_id:
             raise RuntimeError(

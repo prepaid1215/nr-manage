@@ -399,6 +399,7 @@ body:has(.cl-sec:fullscreen) .cl-float{display:none!important}
 .depth-badge,.team-members span,.check-group-progress{background:var(--brand-soft);color:var(--brand)}
 .home-alerts article{border-left-color:#f2a229;background:#fff8e9}
 @media(max-width:720px){header h1{font-size:23px}.card{border-radius:16px}.view-tabs button{padding:10px 15px}}
+
 .closing-member-setting{padding:8px;border:1px solid var(--line);border-radius:10px;background:#fff}
 .closing-member-setting>.check{border:0;padding:4px}
 .closing-member-targets{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}
@@ -788,3 +789,10 @@ body:has(.cl-sec:fullscreen) .cl-float{display:none!important}
 .sim-slot.armed{border-color:#ff2f87;color:#d6125f;cursor:pointer}.sim-slot.over{background:#ffe3ef;border-color:#ff2f87;color:#d6125f}
 .sim-label{display:inline-block;padding:0 6px;border-radius:999px;font-weight:700;background:#e6eaf5;color:#33405e}.sim-label-main{background:#ffd9ea;color:#b3124f}
 .box-node[data-sim-node]{cursor:pointer}
+
+.consumer-admin-filters{display:grid;grid-template-columns:160px 180px minmax(180px,1fr);gap:10px;margin:12px 0 16px}
+.consumer-admin-filters label{display:grid;gap:5px;color:var(--muted);font-size:12px;font-weight:650}
+.consumer-admin-filters input,.consumer-admin-filters select{min-width:0;width:100%;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--text);padding:9px 10px}
+.consumer-admin-table{min-width:1050px}.consumer-admin-table small{display:block;color:var(--muted);font-size:10px;margin-top:3px}
+.consumer-history-table{min-width:720px}
+@media(max-width:700px){.consumer-admin-filters{grid-template-columns:1fr 1fr}.consumer-admin-filters label:last-child{grid-column:1/-1}}

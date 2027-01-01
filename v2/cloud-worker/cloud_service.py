@@ -681,6 +681,10 @@ def process_job(job):
         scraper_module.USER_PW = credentials["password"]
         run_combined()
         data = json.loads((temp_dir / "combined_latest.json").read_text(encoding="utf-8"))
+        if data.get("consumerLinesAvailable"):
+            data["consumerLines"] = json.loads(
+                (temp_dir / "consumer_lines.json").read_text(encoding="utf-8")
+            )
         collected_account = str(data.get("sourceAccountId") or credentials["loginId"]).strip()
         if collected_account != credentials["loginId"]:
             raise RuntimeError(f"요청 계정과 수집 계정이 달라 저장을 중단했습니다: {collected_account}")
