@@ -385,7 +385,7 @@ def claim_job():
         return None
     started = time.time()
     result = _coordinator("/worker/claim", {"deviceId": device["id"],
-                          "collectorVersion":COLLECTOR_VERSION, "lineMetricsVersion":2}) or {}
+                          "collectorVersion":COLLECTOR_VERSION, "lineMetricsVersion":2, "consumerBatchVersion":1}) or {}
     elapsed = time.time() - started
     if elapsed > 8:
         # 요청한 PC 우선 배정은 15초 동안만 유지된다. 응답이 느리면 다른 PC로 넘어갈 수 있다.
@@ -522,6 +522,32 @@ def tracked_members_from_job(job):
     return items
 
 
+def process_consumer_job(job):
+    device = _load_device()
+    if not heartbeat("BUSY", None):
+        return
+    try:
+        try:
+            results = scraper_module.run_consumer_batch(job["accounts"])
+        except Exception:
+            results = {item["id"]: {"error": "READ_FAILED"} for item in job["accounts"]}
+        completion = {"deviceId": device["id"], "jobId": job["id"],
+                      "leaseToken": job["leaseToken"], "items": results}
+        for attempt in range(3):
+            try:
+                _coordinator("/worker/consumer-complete", completion)
+                log_event(f"소비자 회선 결과 저장 완료: 작업 {job['id'][:8]} · 계정 {len(results)}개")
+                return
+            except ReregisterNeeded:
+                raise
+            except Exception:
+                if attempt < 2:
+                    time.sleep(RETRY_DELAY)
+        log_event(f"소비자 회선 결과 저장 요청 실패: 작업 {job['id'][:8]}")
+    finally:
+        heartbeat("ONLINE", None)
+
+
 def process_job(job):
     device = _load_device()
     credentials = job.get("credentials") or {}
@@ -633,6 +659,9 @@ def worker_loop():
                 job = claim_job()
                 if job:
                     LOOKUP_SESSION.close()  # 매출 수집은 자기 브라우저를 연다. 열어 둔 찾기 화면은 닫아 메모리를 비운다.
+                    if job.get("kind") == "consumer-batch":
+                        process_consumer_job(job)
+                        continue
                     log_event(f"작업 배정받음: 작업 {str(job.get('id'))[:8]} · 계정 {job.get('sourceAccountId')}")
                     try:
                         process_job(job)

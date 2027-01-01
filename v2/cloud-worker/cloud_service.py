@@ -561,6 +561,165 @@ def lease_token(job_id, worker_id):
     ).hexdigest()
 
 
+
+CONSUMER_ACCOUNT_COLUMNS = "id,source_account_id,seller_name,last_collected_at,last_kt,last_lg"
+
+
+def consumer_accounts_for(owner, credentials=False):
+    columns = CONSUMER_ACCOUNT_COLUMNS + ",encrypted_credentials" if credentials else CONSUMER_ACCOUNT_COLUMNS
+    return admin_request(
+        f"nrc_consumer_accounts?owner_id=eq.{owner}&encrypted_credentials=not.is.null"
+        f"&select={columns}&order=seller_name.asc,id.asc"
+    ) or []
+
+
+@app.route("/consumer/accounts", methods=["GET", "POST", "DELETE", "OPTIONS"])
+def consumer_accounts():
+    if request.method == "OPTIONS":
+        return "", 204
+    try:
+        owner = user_from_request()["id"]
+        if not is_app_admin(owner):
+            return jsonify(ok=False, message="관리자만 소비자 수집 계정을 관리할 수 있습니다."), 403
+        if request.method == "GET":
+            return jsonify(ok=True, accounts=consumer_accounts_for(owner))
+        body = request.get_json(silent=True) or {}
+        account_id = body.get("id") if request.method == "POST" else request.args.get("id")
+        if account_id:
+            account_id = str(uuid.UUID(str(account_id)))
+            target = f"nrc_consumer_accounts?id=eq.{account_id}&owner_id=eq.{owner}&encrypted_credentials=not.is.null"
+        if request.method == "DELETE":
+            if not account_id:
+                raise ValueError()
+            admin_request(target, "PATCH", {"encrypted_credentials": None}, "return=minimal")
+            return jsonify(ok=True)
+        name = str(body.get("sellerName") or "").strip()
+        password = str(body.get("password") or "")
+        login_id = str(body.get("loginId") or "").strip()
+        if not 1 <= len(name) <= 80 or len(password) > 256 or (password and len(password) < 4):
+            raise ValueError()
+        updates = {"seller_name": name, "updated_at": datetime.now(timezone.utc).isoformat()}
+        accounts = consumer_accounts_for(owner)
+        if account_id:
+            existing = next((a for a in accounts if a["id"] == account_id), None)
+            if not existing:
+                return jsonify(ok=False, message="등록된 소비자 수집 계정을 찾지 못했습니다."), 404
+            login_id = existing["source_account_id"]
+        elif len(accounts) >= 10:
+            return jsonify(ok=False, message="소비자 수집 계정은 최대 10개까지 등록할 수 있습니다."), 400
+        elif not 3 <= len(login_id) <= 128 or not password:
+            raise ValueError()
+        elif any(a["source_account_id"] == login_id for a in accounts):
+            return jsonify(ok=False, message="이미 등록한 계정입니다. 목록에서 수정해 주세요."), 409
+        if password:
+            if not ENCRYPTION_KEY:
+                raise RuntimeError("암호화 키 미설정")
+            updates["encrypted_credentials"] = cipher().encrypt(
+                json.dumps({"loginId": login_id, "password": password}).encode("utf-8")
+            ).decode("ascii")
+        if account_id:
+            admin_request(target, "PATCH", updates, "return=minimal")
+        else:
+            admin_request("nrc_consumer_accounts?on_conflict=owner_id,source_account_id", "POST",
+                          {**updates, "owner_id": owner, "source_account_id": login_id},
+                          "resolution=merge-duplicates,return=minimal")
+        return jsonify(ok=True)
+    except PermissionError:
+        return jsonify(ok=False, message="관리 앱 로그인 상태를 확인해 주세요."), 401
+    except (TypeError, ValueError):
+        return jsonify(ok=False, message="매출자 이름과 NRC 로그인 정보를 확인해 주세요."), 400
+    except Exception:
+        return jsonify(ok=False, message="소비자 수집 계정 처리에 실패했습니다."), 500
+
+
+@app.route("/consumer/batches", methods=["GET", "POST", "OPTIONS"])
+def consumer_batches():
+    if request.method == "OPTIONS":
+        return "", 204
+    try:
+        owner = user_from_request()["id"]
+        if not is_app_admin(owner):
+            return jsonify(ok=False, message="관리자만 소비자 회선을 수집할 수 있습니다."), 403
+        if request.method == "GET":
+            job_id = request.args.get("id")
+            suffix = f"&id=eq.{uuid.UUID(job_id)}" if job_id else ""
+            jobs = admin_request(
+                f"nrc_consumer_batches?owner_id=eq.{owner}{suffix}"
+                "&select=id,status,results,requested_at,started_at,completed_at&order=requested_at.desc&limit=1"
+            ) or []
+            return jsonify(ok=True, job=jobs[0] if jobs else None)
+        body = request.get_json(silent=True) or {}
+        preferred = body.get("preferredDevice")
+        result = admin_request("rpc/queue_nrc_consumer_batch", "POST", {
+            "p_owner": owner, "p_job": str(uuid.UUID(str(body.get("requestId")))),
+            "p_preferred": str(uuid.UUID(preferred)) if preferred else None,
+        })
+        if not result or not result.get("id"):
+            message = "소비자 수집 계정을 먼저 등록해 주세요." if (result or {}).get("code") == "NO_ACCOUNTS" else "등록한 소비자 계정 수를 확인해 주세요."
+            return jsonify(ok=False, message=message), 400
+        return jsonify(ok=True, id=result["id"])
+    except PermissionError:
+        return jsonify(ok=False, message="관리 앱 로그인 상태를 확인해 주세요."), 401
+    except (TypeError, ValueError):
+        return jsonify(ok=False, message="수집 요청 정보가 올바르지 않습니다."), 400
+    except Exception:
+        return jsonify(ok=False, message="소비자 회선 수집 요청을 처리하지 못했습니다."), 500
+
+
+def claim_consumer_job(owner, device):
+    rows = admin_request("rpc/claim_nrc_consumer_batch", "POST", {"p_owner": owner, "p_device": device}) or []
+    if not rows:
+        return None
+    job = rows[0]
+    try:
+        accounts = {row["id"]: row for row in consumer_accounts_for(owner, credentials=True)}
+    except Exception:
+        accounts = None
+    items = []
+    for account_id in job["account_ids"]:
+        account = accounts.get(account_id) if accounts is not None else None
+        item = {"id": account_id}
+        if accounts is None:
+            item["error"] = "CREDENTIALS_UNAVAILABLE"
+        elif account is None:
+            item["error"] = "ACCOUNT_REMOVED"
+        else:
+            try:
+                item["credentials"] = json.loads(cipher().decrypt(account["encrypted_credentials"].encode("ascii")))
+            except (InvalidToken, ValueError, TypeError, KeyError):
+                item["error"] = "CREDENTIALS_UNAVAILABLE"
+        items.append(item)
+    return {"id": job["id"], "kind": "consumer-batch", "accounts": items,
+            "leaseToken": lease_token(job["id"], pc_worker_id(owner, device))}
+
+
+@app.route("/worker/consumer-complete", methods=["POST", "OPTIONS"])
+def consumer_worker_complete():
+    if request.method == "OPTIONS":
+        return "", 204
+    try:
+        owner = user_from_request()["id"]
+        body = request.get_json(silent=True) or {}
+        device = str(uuid.UUID(str(body.get("deviceId"))))
+        job_id = str(uuid.UUID(str(body.get("jobId"))))
+        worker_id = pc_worker_id(owner, device)
+        if not hmac.compare_digest(str(body.get("leaseToken", "")), lease_token(job_id, worker_id)):
+            return jsonify(ok=False, message="소비자 회선 작업 인증이 만료되었습니다."), 403
+        items = body.get("items")
+        if not isinstance(items, dict) or len(items) > 10:
+            raise ValueError()
+        result = admin_request("rpc/complete_nrc_consumer_batch", "POST", {
+            "p_owner": owner, "p_device": device, "p_job": job_id, "p_items": items,
+        })
+        return jsonify(result)
+    except PermissionError:
+        return jsonify(ok=False, message="관리 앱 로그인 상태를 확인해 주세요."), 401
+    except (ValueError, TypeError):
+        return jsonify(ok=False, message="소비자 회선 결과 형식이 올바르지 않습니다."), 400
+    except Exception:
+        return jsonify(ok=False, message="소비자 회선 결과 저장 요청에 실패했습니다."), 500
+
+
 @app.route("/worker/claim", methods=["POST", "OPTIONS"])
 def worker_claim():
     if request.method == "OPTIONS":
@@ -577,6 +736,8 @@ def worker_claim():
             "rpc/claim_cloud_sync_job", "POST", {"p_worker_id": worker_id}
         ) or []
         if not rows:
+            if body.get("consumerBatchVersion") == 1:
+                return jsonify(ok=True, job=claim_consumer_job(user["id"], device_id))
             return jsonify({"ok": True, "job": None})
         job = rows[0]
         try:

@@ -101,7 +101,7 @@ def parse_table(html, headers):
     return rows
 
 
-def scrape_consumer_lines(page):
+def scrape_consumer_lines(page, *, save=True, allow_empty=False):
     print("📱 소비자 회선현황 수집 중...")
     open_page(page, "/myofficePlus/os/2/mybiz/osLinePresent")
 
@@ -110,20 +110,19 @@ def scrape_consumer_lines(page):
     # the page still shows its temporary "processing" table.
     if hasattr(page, "wait_for_function"):
         page.wait_for_function(
-            """() => {
-              const tables = Array.from(document.querySelectorAll('table'));
-              const rows = tables.filter(table => {
-                const first = table.querySelector('tbody tr');
-                if (!first) return false;
-                const cells = Array.from(first.querySelectorAll('td')).map(td => td.innerText.trim());
-                return cells.length >= 9 && /^(?:K|L)망/.test(cells[1] || '');
-              });
-              return rows.some(table => /^K망/.test(table.querySelector('tbody tr td:nth-child(2)')?.innerText.trim() || '') &&
-                         table.querySelectorAll('tbody tr').length > 0) &&
-                     rows.some(table => /^L망/.test(table.querySelector('tbody tr td:nth-child(2)')?.innerText.trim() || '') &&
-                         table.querySelectorAll('tbody tr').length > 0);
+            r"""(allowEmpty) => {
+              const text = document.body.innerText;
+              const empty = network => allowEmpty && new RegExp(
+                '소비자\\s*정책\\s*회선관리\\s*\\(\\s*' + network +
+                '\\s*\\)(?:(?!회선관리)[\\s\\S])*?소비자\\s*정책\\s*회선\\s*\\(총\\s*0\\s*건\\)'
+              ).test(text);
+              const rows = Array.from(document.querySelectorAll('table tbody tr'));
+              const hasRows = prefix => rows.some(row =>
+                row.cells.length >= 9 && (row.cells[1]?.innerText.trim() || '').startsWith(prefix)
+              );
+              return (hasRows('K망') || empty('KT')) && (hasRows('L망') || empty('LG'));
             }""",
-            timeout=20000,
+            arg=allow_empty, timeout=20000,
         )
 
     html = page.content()
@@ -183,31 +182,72 @@ def scrape_consumer_lines(page):
             }
             result["KT망" if network == "KT" else "LG망"].append(row)
 
-    if networks_seen != {"KT", "LG"}:
-        raise RuntimeError("소비자 회선현황의 KT·LG 표를 모두 확인하지 못했습니다.")
-
-    if not result["KT망"] or not result["LG망"]:
-        raise RuntimeError("소비자 회선현황 KT·LG 상세 행이 비어 있어 저장을 중단했습니다.")
-
     # The page prints each network's total immediately before its table. Refuse
     # a partial parse so a successful job cannot silently replace current data.
     for network, label in (("KT", "KT"), ("LG", "LG")):
         match = re.search(
-            rf"소비자\s*정책\s*회선관리\s*\(\s*{label}\s*\).*?소비자\s*정책\s*회선\s*\(총\s*([\d,]+)\s*건\)",
+            rf"소비자\s*정책\s*회선관리\s*\(\s*{label}\s*\)(?:(?!회선관리).)*?소비자\s*정책\s*회선\s*\(총\s*([\d,]+)\s*건\)",
             page_text,
             re.S,
         )
+        actual = len(result[f"{network}망"])
+        if not actual and not (allow_empty and match):
+            raise RuntimeError("소비자 회선현황 상세 행이나 빈 표의 합계를 확인하지 못했습니다.")
         if match:
             expected = int(match.group(1).replace(",", ""))
-            actual = len(result["KT망" if network == "KT" else "LG망"])
             if actual != expected:
                 raise RuntimeError(f"소비자 회선 {network} 표 행 수가 화면 합계와 달라 저장을 중단했습니다.")
+            if allow_empty and expected == 0:
+                networks_seen.add(network)
+    if networks_seen != {"KT", "LG"}:
+        raise RuntimeError("소비자 회선현황의 KT·LG 표를 모두 확인하지 못했습니다.")
 
     total = len(result["KT망"]) + len(result["LG망"])
     print(f"  → KT망 {len(result['KT망'])}건, LG망 {len(result['LG망'])}건 (총 {total}건)")
 
-    save_json("consumer_lines.json", result)
+    if save:
+        save_json("consumer_lines.json", result)
     return result
+
+
+def collect_consumer_accounts(browser, accounts):
+    """Read each seller in a fresh browser context. Return only approved error codes."""
+    results = {}
+    for account in accounts:
+        account_id = account["id"]
+        credentials = account.get("credentials") or {}
+        if account.get("error") or not credentials.get("loginId") or not credentials.get("password"):
+            results[account_id] = {"error": account.get("error") or "CREDENTIALS_UNAVAILABLE"}
+            continue
+        page = None
+        try:
+            page = browser.new_page()
+            try:
+                login(page, credentials["loginId"], credentials["password"])
+            except Exception:
+                results[account_id] = {"error": "LOGIN_FAILED"}
+                continue
+            lines = scrape_consumer_lines(page, save=False, allow_empty=True)
+            results[account_id] = {"lines": {key: lines[key] for key in ("KT망", "LG망")}}
+        except Exception:
+            results[account_id] = {"error": "READ_FAILED"}
+        finally:
+            if page is not None:
+                try:
+                    page.close()
+                except Exception:
+                    pass
+    return results
+
+
+@collection_activity
+def run_consumer_batch(accounts):
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(headless=True)
+        try:
+            return collect_consumer_accounts(browser, accounts)
+        finally:
+            browser.close()
 
 
 def scrape_sales(page, period="당월"):

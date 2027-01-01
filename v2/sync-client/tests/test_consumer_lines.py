@@ -1,7 +1,7 @@
 import sys
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, call, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import scraper
@@ -54,5 +54,35 @@ class ConsumerLineTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "KT 표 행 수"):
                 scraper.scrape_consumer_lines(FakePage(html))
         save.assert_not_called()
+
+    def test_allow_empty_only_when_confirmed_by_original_totals(self):
+        page = FakePage("""
+        <h2>소비자 정책 회선관리(KT)</h2><p>소비자 정책 회선 (총 0 건)</p><table></table>
+        <h2>소비자 정책 회선관리(LG)</h2><p>소비자 정책 회선 (총 0 건)</p><table></table>
+        """)
+        with patch.object(scraper, "open_page"), patch.object(scraper, "save_json") as save:
+            result = scraper.scrape_consumer_lines(page, save=False, allow_empty=True)
+        self.assertEqual(result["KT망"], [])
+        self.assertEqual(result["LG망"], [])
+        save.assert_not_called()
+
+    def test_one_failed_login_does_not_block_other_seller(self):
+        failed, success = Mock(), Mock()
+        browser = Mock()
+        browser.new_page.side_effect = [failed, success]
+        accounts = [
+            {"id": "a", "credentials": {"loginId": "fixture-a", "password": "fixture-a"}},
+            {"id": "b", "credentials": {"loginId": "fixture-b", "password": "fixture-b"}},
+        ]
+        lines = {"KT망": [{}], "LG망": [{}, {}]}
+        with patch.object(scraper, "login", side_effect=[RuntimeError("private error"), None]) as login, \
+                patch.object(scraper, "scrape_consumer_lines", return_value=lines) as collect:
+            results = scraper.collect_consumer_accounts(browser, accounts)
+        self.assertEqual(results, {"a": {"error": "LOGIN_FAILED"}, "b": {"lines": lines}})
+        self.assertEqual(login.call_args_list, [call(failed, "fixture-a", "fixture-a"), call(success, "fixture-b", "fixture-b")])
+        collect.assert_called_once_with(success, save=False, allow_empty=True)
+        failed.close.assert_called_once()
+        success.close.assert_called_once()
+
 if __name__ == "__main__":
     unittest.main()
