@@ -4,6 +4,7 @@ WORKDIR /app
 COPY v2/cloud-worker/requirements.txt ./requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 COPY v2/cloud-worker/cloud_service.py ./cloud_service.py
+COPY v2/cloud-worker/consumer_job.py ./consumer_job.py
 COPY v2/cloud-worker/account_recovery.py ./account_recovery.py
 COPY v2/cloud-worker/lookup_jobs.py ./lookup_jobs.py
 COPY v2/cloud-worker/recharge_push.py ./recharge_push.py

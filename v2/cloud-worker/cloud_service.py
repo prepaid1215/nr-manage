@@ -18,6 +18,7 @@ import requests
 from cryptography.fernet import Fernet, InvalidToken
 from flask import Flask, Response, jsonify, redirect, request, send_from_directory
 from account_recovery import SupabaseRecoveryStore, create_recovery_blueprint
+from consumer_job import attach_consumer_lines
 from lookup_jobs import create_lookup_blueprint, refresh_subtrees
 from recharge_push import create_recharge_push_blueprint
 
@@ -681,10 +682,7 @@ def process_job(job):
         scraper_module.USER_PW = credentials["password"]
         run_combined()
         data = json.loads((temp_dir / "combined_latest.json").read_text(encoding="utf-8"))
-        if data.get("consumerLinesAvailable"):
-            data["consumerLines"] = json.loads(
-                (temp_dir / "consumer_lines.json").read_text(encoding="utf-8")
-            )
+        data = attach_consumer_lines(data, temp_dir)
         collected_account = str(data.get("sourceAccountId") or credentials["loginId"]).strip()
         if collected_account != credentials["loginId"]:
             raise RuntimeError(f"요청 계정과 수집 계정이 달라 저장을 중단했습니다: {collected_account}")
