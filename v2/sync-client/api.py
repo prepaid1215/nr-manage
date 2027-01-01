@@ -710,8 +710,8 @@ def fetch_approved_credentials(access_token):
     if len(access_token or "") < 20:
         raise PermissionError("앱 로그인 정보가 없습니다.")
     try:
-        data = queue_worker._json_request(
-            f"{queue_worker.CLOUD_COORDINATOR}/credentials/reveal",
+        data = queue_worker.coordinator_json(
+            "/credentials/reveal",
             headers={"Authorization": f"Bearer {access_token}"},
             timeout=90,  # 무료 서버가 잠들어 있으면 깨어나는 데 1분 가까이 걸린다.
         )
