@@ -148,9 +148,10 @@ begin
     end loop;
   end loop;
   -- 상세 전화번호는 전용 RLS 테이블에만 보관하고 통합 스냅샷에서는 제거한다.
-  update public.nrc_sync_snapshots
-     set payload=payload-'consumerLines'-'consumerLinesAvailable'
-   where id=new.snapshot_id and owner_id=new.owner_id and source_account_id=new.source_account_id;
+  update public.nrc_sync_snapshots as snapshot
+     set payload=snapshot.payload-'consumerLines'-'consumerLinesAvailable'
+   where snapshot.id=new.snapshot_id and snapshot.owner_id=new.owner_id
+     and snapshot.source_account_id=new.source_account_id;
   return new;
 end;
 $$;
