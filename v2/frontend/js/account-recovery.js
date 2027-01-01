@@ -1,6 +1,18 @@
 import { supabase } from "./supabase.js?v=20260829-34";
 
-const BASE = (window.nrcTestConfig?.cloudUrl ?? "https://nrc-sync-cloud-sg.onrender.com") + "/account-recovery";
+// 코디네이터 자동 전환(app.js와 같은 순서): 평소 Render, 응답이 없으면 Railway.
+const COORDINATORS = window.nrcTestConfig?.cloudUrl
+  ? [window.nrcTestConfig.cloudUrl]
+  : ["https://nrc-sync-cloud-sg.onrender.com", "https://nr-manage-production.up.railway.app"];
+async function coordinatorBase() {
+  if (COORDINATORS.length === 1) return COORDINATORS[0];
+  try {
+    const response = await fetch(`${COORDINATORS[0]}/health`, { signal: AbortSignal.timeout(4000) });
+    const data = await response.json().catch(() => ({}));
+    if (response.ok && data.ok === true && data.configured !== false) return COORDINATORS[0];
+  } catch { /* Render가 자고 있거나 중지 상태면 아래 Railway로 붙는다. 위 요청이 깨우기 신호가 된다. */ }
+  return COORDINATORS[1];
+}
 export const QUESTIONS = [
   ["secret_word", "나만 아는 비밀 단어는?"],
   ["memory_place", "나만 기억하는 특별한 장소는?"],
@@ -25,9 +37,10 @@ export async function recoveryRequest(path, data, authenticated = false) {
     if (!session) throw Error("다시 로그인해 주세요.");
     headers.Authorization = `Bearer ${session.access_token}`;
   }
+  const base = await coordinatorBase();
   let response;
   try {
-    response = await fetch(BASE + path, {
+    response = await fetch(base + "/account-recovery" + path, {
       method: data === undefined ? "GET" : "POST", headers,
       ...(data === undefined ? {} : { body: JSON.stringify(data) }),
       signal: AbortSignal.timeout(90000), cache: "no-store",

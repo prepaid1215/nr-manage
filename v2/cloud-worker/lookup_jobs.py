@@ -97,11 +97,19 @@ def refresh_subtrees(admin_request, wake=None):
                   "return=minimal")
     active = admin_request("nrc_lookup_jobs?kind=eq.subtree&status=in.(QUEUED,RUNNING)&select=owner_id,target_user_id") or []
     plan = plan_subtree_refresh(views, active)
+    created = 0
     for job in plan:
-        admin_request("nrc_lookup_jobs", "POST", job, "return=minimal")
-    if plan and wake:
+        try:
+            admin_request("nrc_lookup_jobs", "POST", job, "return=minimal")
+            created += 1
+        except RuntimeError as exc:
+            # 코디네이터가 둘(Render·Railway)이라 같은 순간 같은 작업을 만들 수 있다.
+            # DB 부분 유니크 인덱스(20270101090000)가 막은 중복은 오류가 아니라 이미 만든 것으로 본다.
+            if "409" not in str(exc) and "duplicate" not in str(exc).lower():
+                raise
+    if created and wake:
         wake()
-    return len(plan)
+    return created
 
 
 def now_iso():

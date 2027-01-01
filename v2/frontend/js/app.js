@@ -1183,7 +1183,35 @@ function setupMacSyncGuide() {
     }
   };
 }
-const CLOUD_SYNC = window.nrcTestConfig?.cloudUrl ?? "https://nr-manage-production.up.railway.app";
+// 코디네이터 자동 전환: 평소 Render를 먼저 쓰고, 응답이 없으면 Railway로 붙는다.
+// Render 무료 플랜은 잠들어 있으면 깨우는 데 시간이 걸리므로 /health 확인은 짧게 끊고,
+// 그 요청 자체가 깨우기 신호가 된다. 실패하면 1분간 Railway를 쓰다가 Render를 다시 확인한다.
+const CLOUD_SYNC_ENDPOINTS = window.nrcTestConfig?.cloudUrl
+  ? [window.nrcTestConfig.cloudUrl]
+  : ["https://nrc-sync-cloud-sg.onrender.com", "https://nr-manage-production.up.railway.app"];
+let cloudSyncSelection = { url: null, expiresAt: 0, pending: null };
+async function resolveCloudSync() {
+  if (CLOUD_SYNC_ENDPOINTS.length === 1) return CLOUD_SYNC_ENDPOINTS[0];
+  if (cloudSyncSelection.url && Date.now() < cloudSyncSelection.expiresAt)
+    return cloudSyncSelection.url;
+  if (cloudSyncSelection.pending) return cloudSyncSelection.pending;
+  cloudSyncSelection.pending = (async () => {
+    const [primary, fallback] = CLOUD_SYNC_ENDPOINTS;
+    let healthy = false;
+    try {
+      const response = await fetch(`${primary}/health`, { signal: AbortSignal.timeout(4000) });
+      const data = await response.json().catch(() => ({}));
+      healthy = response.ok && data.ok === true && data.configured !== false;
+    } catch { healthy = false; }
+    cloudSyncSelection = {
+      url: healthy ? primary : fallback,
+      expiresAt: Date.now() + (healthy ? 5 * 60_000 : 60_000),
+      pending: null,
+    };
+    return cloudSyncSelection.url;
+  })();
+  return cloudSyncSelection.pending;
+}
 function setupAdminToggle() {
   const heading = $("accountHeading");
   const wrap = $("adminToggleWrap");
@@ -1467,19 +1495,26 @@ async function cloudApi(path, options = {}) {
     data: { session },
   } = await supabase.auth.getSession();
   if (!session) throw Error("앱 로그인 세션이 만료되었습니다. 다시 로그인해 주세요.");
-  let response;
-  try {
-    response = await fetch(`${CLOUD_SYNC}${path}`, {
-      ...options,
-      headers: {
-        "Content-Type": "application/json",
-        ...(options.headers || {}),
-        Authorization: `Bearer ${session.access_token}`,
-      },
-    });
-  } catch {
-    throw Error("클라우드 수집기를 깨우는 중입니다. 잠시 후 다시 눌러 주세요.");
+  const selected = await resolveCloudSync();
+  const endpoints = [selected, ...CLOUD_SYNC_ENDPOINTS.filter((url) => url !== selected)];
+  let response = null;
+  for (const endpoint of endpoints) {
+    try {
+      response = await fetch(`${endpoint}${path}`, {
+        ...options,
+        headers: {
+          "Content-Type": "application/json",
+          ...(options.headers || {}),
+          Authorization: `Bearer ${session.access_token}`,
+        },
+      });
+      break;
+    } catch {
+      // 네트워크 실패만 다음 코디네이터로 넘긴다. 서버가 응답한 오류는 중복 실행을 막기 위해 그대로 보여준다.
+      cloudSyncSelection = { url: null, expiresAt: 0, pending: null };
+    }
   }
+  if (!response) throw Error("클라우드 수집기를 깨우는 중입니다. 잠시 후 다시 눌러 주세요.");
   const data = await response.json().catch(() => ({}));
   if (!response.ok || !data.ok) {
     const apiError = new Error(data.message || "클라우드 수집기 요청에 실패했습니다.");
@@ -1755,7 +1790,7 @@ function setHeroPcBadge(online, cloudWorkerOnline = false) {
   const available = online || cloudWorkerOnline;
   badge.classList.toggle("offline", !available);
   const label = cloudWorkerOnline
-    ? online ? "수집 PC·Railway 온라인" : "Railway 클라우드 수집기 온라인"
+    ? online ? "수집 PC·클라우드 온라인" : "클라우드 수집기 온라인"
     : online ? "수집 PC 온라인" : "수집 PC 오프라인";
   badge.innerHTML = `<span class="dot"></span>${label}`;
 }
@@ -1768,7 +1803,7 @@ async function loadHomePcStatus() {
       const { total, online } = lastSharedDevicesSummary;
       setHeroPcBadge(Boolean(online), lastCloudWorkerOnline);
       box.innerHTML = online || lastCloudWorkerOnline
-        ? `<span class="device-dot online"></span><span>${online ? `공유 수집 PC 온라인 ${online}대` : "공유 수집 PC 오프라인"}${lastCloudWorkerOnline ? " · Railway 클라우드 수집기 온라인" : " · 지금 수집 가능"}</span>`
+        ? `<span class="device-dot online"></span><span>${online ? `공유 수집 PC 온라인 ${online}대` : "공유 수집 PC 오프라인"}${lastCloudWorkerOnline ? " · 클라우드 수집기 온라인" : " · 지금 수집 가능"}</span>`
         : total
           ? `<span class="device-dot offline"></span><span>공유 수집 PC가 모두 오프라인입니다 · 요청은 대기 후 처리됩니다</span>`
           : `<span class="device-dot offline"></span><span>등록된 수집 PC가 없습니다</span>`;
@@ -1777,7 +1812,7 @@ async function loadHomePcStatus() {
     const online = devices.filter(isDeviceOnline);
     setHeroPcBadge(online.length > 0, lastCloudWorkerOnline);
     box.innerHTML = online.length || lastCloudWorkerOnline
-      ? `<span class="device-dot online"></span><span>${online.length ? `공유 수집 PC 온라인 ${online.length}대` : "공유 수집 PC 오프라인"}${lastCloudWorkerOnline ? " · Railway 클라우드 수집기 온라인" : " · 지금 수집 가능"}</span>`
+      ? `<span class="device-dot online"></span><span>${online.length ? `공유 수집 PC 온라인 ${online.length}대` : "공유 수집 PC 오프라인"}${lastCloudWorkerOnline ? " · 클라우드 수집기 온라인" : " · 지금 수집 가능"}</span>`
       : devices.length
         ? `<span class="device-dot offline"></span><span>공유 수집 PC가 모두 오프라인입니다 · 요청은 대기 후 처리됩니다</span>`
         : `<span class="device-dot offline"></span><span>등록된 수집 PC가 없습니다</span>`;
@@ -1795,14 +1830,14 @@ async function loadLocalStatus() {
     const nrcErrorBox = $("nrcError");
     if (lastSharedDevicesSummary) {
       const { total, online } = lastSharedDevicesSummary;
-      box.textContent = `${total ? `공유 수집 PC ${total}대 · 현재 온라인 ${online}대` : "등록된 공유 수집 PC가 없습니다"}${lastCloudWorkerOnline ? " · Railway 클라우드 수집기 온라인" : ""}`;
+      box.textContent = `${total ? `공유 수집 PC ${total}대 · 현재 온라인 ${online}대` : "등록된 공유 수집 PC가 없습니다"}${lastCloudWorkerOnline ? " · 클라우드 수집기 온라인" : ""}`;
     }
     const online = devices.filter(isDeviceOnline);
     if (!lastSharedDevicesSummary) box.textContent = devices.length
-      ? `공유 수집 PC ${devices.length}대 · 현재 온라인 ${online.length}대${lastCloudWorkerOnline ? " · Railway 클라우드 수집기 온라인" : ""}`
-      : `등록된 공유 수집 PC가 없습니다${lastCloudWorkerOnline ? " · Railway 클라우드 수집기 온라인" : " · ‘이 PC 등록’을 눌러 최초 설정해 주세요."}`;
+      ? `공유 수집 PC ${devices.length}대 · 현재 온라인 ${online.length}대${lastCloudWorkerOnline ? " · 클라우드 수집기 온라인" : ""}`
+      : `등록된 공유 수집 PC가 없습니다${lastCloudWorkerOnline ? " · 클라우드 수집기 온라인" : " · ‘이 PC 등록’을 눌러 최초 설정해 주세요."}`;
     if (list)
-      list.innerHTML = `${lastCloudWorkerOnline ? '<article class="schedule-item"><div><b>Railway 클라우드 수집기</b><small>온라인 · 승인된 클라우드 수집 작업 처리</small><small>공유 PC 등록 목록과 별도로 동작합니다.</small></div></article>' : ""}${devices.length
+      list.innerHTML = `${lastCloudWorkerOnline ? '<article class="schedule-item"><div><b>클라우드 수집기</b><small>온라인 · 승인된 클라우드 수집 작업 처리</small><small>공유 PC 등록 목록과 별도로 동작합니다.</small></div></article>' : ""}${devices.length
         ? devices
             .map(
               (device) =>

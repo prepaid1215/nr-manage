@@ -18,6 +18,8 @@ services:
       - key: NRC_CREDENTIAL_ENCRYPTION_KEY
         generateValue: true
       - key: APP_ORIGIN
-        value: https://prepaid1215.github.io
+        value: https://prepaid1215.github.io,https://nr-manage.vercel.app
       - key: RUN_BROWSER_WORKER
         value: "false"
+      - key: POLL_SECONDS
+        value: "300"

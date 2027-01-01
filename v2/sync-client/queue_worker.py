@@ -25,7 +25,20 @@ from sync_version import COLLECTOR_VERSION
 
 SUPABASE_URL = "https://ymagjzwebshfnjiisrao.supabase.co"
 SUPABASE_KEY = "sb_publishable_odxxHbBufV-ZSFlVJ8xFiw_18hBVyJf"
-CLOUD_COORDINATOR = "https://nr-manage-production.up.railway.app"
+# 코디네이터 자동 전환: 평소 Render를 먼저 쓰고, 응답이 없으면 Railway로 붙는다.
+# Render 무료 플랜은 잠들어 있으면 깨우는 데 시간이 걸리므로 /health 확인은 짧게 끊고,
+# 그 요청 자체가 깨우기 신호가 된다. 실패하면 1분간 Railway를 쓰다가 Render를 다시 확인한다.
+CLOUD_COORDINATORS = [
+    url.strip().rstrip("/")
+    for url in os.getenv(
+        "NRC_CLOUD_COORDINATORS",
+        "https://nrc-sync-cloud-sg.onrender.com,https://nr-manage-production.up.railway.app",
+    ).split(",")
+    if url.strip()
+]
+CLOUD_COORDINATOR = CLOUD_COORDINATORS[0]
+_coordinator_selection = {"url": None, "expiresAt": 0.0}
+_coordinator_lock = threading.Lock()
 DATA_DIR = (
     data_root() / "data"
     if getattr(sys, "frozen", False) or is_mac_install()
@@ -122,6 +135,49 @@ def _json_request(url, method="GET", body=None, headers=None, timeout=60, retry=
             raise
 
 
+def _select_coordinator():
+    """지금 쓸 코디네이터 주소를 돌려준다. Render /health가 살아 있으면 Render, 아니면 Railway."""
+    if len(CLOUD_COORDINATORS) == 1:
+        return CLOUD_COORDINATORS[0]
+    with _coordinator_lock:
+        if _coordinator_selection["url"] and time.time() < _coordinator_selection["expiresAt"]:
+            return _coordinator_selection["url"]
+        primary, fallback = CLOUD_COORDINATORS[0], CLOUD_COORDINATORS[1]
+        healthy = False
+        try:
+            data = _json_request(f"{primary}/health", timeout=4) or {}
+            healthy = data.get("ok") is True and data.get("configured") is not False
+        except Exception:
+            healthy = False
+        _coordinator_selection.update(
+            url=primary if healthy else fallback,
+            expiresAt=time.time() + (300 if healthy else 60),
+        )
+        return _coordinator_selection["url"]
+
+
+def _invalidate_coordinator():
+    with _coordinator_lock:
+        _coordinator_selection.update(url=None, expiresAt=0.0)
+
+
+def coordinator_json(path, method="GET", body=None, headers=None, timeout=60):
+    """조회처럼 다시 보내도 안전한 코디네이터 호출. 네트워크 실패면 다른 코디네이터로 한 번 더 시도한다."""
+    selected = _select_coordinator()
+    endpoints = [selected] + [url for url in CLOUD_COORDINATORS if url != selected]
+    last_error = None
+    for endpoint in endpoints:
+        try:
+            return _json_request(f"{endpoint}{path}", method=method, body=body,
+                                 headers=headers, timeout=timeout)
+        except (RuntimeError, TimeoutError, ConnectionError) as exc:
+            if isinstance(exc, ServerError):
+                raise
+            last_error = exc
+            _invalidate_coordinator()
+    raise last_error
+
+
 def _load_device():
     if not DEVICE_FILE.exists():
         return None
@@ -202,8 +258,8 @@ def configure_worker_from_session(access_token, refresh_token, device_name=None,
         retry=True,
     )
     user_id = user["id"]
-    creds = _json_request(
-        f"{CLOUD_COORDINATOR}/credentials/reveal",
+    creds = coordinator_json(
+        "/credentials/reveal",
         headers={"Authorization": f"Bearer {access_token}"},
     )
     rows = (creds or {}).get("credentials") or []
@@ -277,13 +333,20 @@ def _rest(path, method="GET", body=None, prefer=None):
 
 
 def _coordinator(path, body=None, timeout=60):
-    return _json_request(
-        f"{CLOUD_COORDINATOR}{path}",
-        "POST",
-        body or {},
-        {"Authorization": f"Bearer {_access_token()}"},
-        timeout=timeout,
-    )
+    # 작업 배정처럼 중복 실행이 위험한 호출은 한 번만 보낸다. 네트워크 실패면 선택을 비워
+    # 다음 확인 주기(수 초 뒤)에 다른 코디네이터로 붙게 한다.
+    try:
+        return _json_request(
+            f"{_select_coordinator()}{path}",
+            "POST",
+            body or {},
+            {"Authorization": f"Bearer {_access_token()}"},
+            timeout=timeout,
+        )
+    except (RuntimeError, TimeoutError, ConnectionError) as exc:
+        if not isinstance(exc, ServerError):
+            _invalidate_coordinator()
+        raise
 
 
 def heartbeat(status="ONLINE", error=None):

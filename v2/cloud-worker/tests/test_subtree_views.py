@@ -64,6 +64,21 @@ class PlanRefreshTests(unittest.TestCase):
         self.assertEqual(posted[0][2]["target_user_id"], "1")
         wake.assert_called_once()
 
+    def test_refresh_skips_duplicate_blocked_by_unique_index(self):
+        # 코디네이터 둘(Render·Railway)이 같은 순간 만들면 DB가 409로 막는다. 오류로 올리지 않는다.
+        def admin(path, method="GET", body=None, prefer=None):
+            if path.startswith("nrc_subtree_views"):
+                return [self.view("u1", "1", 48)]
+            if method == "GET":
+                return []
+            if method == "POST":
+                raise RuntimeError("Supabase 요청 실패(409): duplicate key value violates unique constraint")
+            return None
+
+        wake = mock.Mock()
+        self.assertEqual(lookup_jobs.refresh_subtrees(admin, wake), 0)
+        wake.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()
