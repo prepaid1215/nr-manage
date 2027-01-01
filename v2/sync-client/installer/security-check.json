@@ -1,15 +1,12 @@
 {
-  "release": 2027010103,
-  "collectorVersion": "20270101-consumer-lines-3",
-  "sha256": "1023e0d83ed2da1a91345c16c7487fe2374082d2834bf13e316c2acb288a315a",
-  "bytes": 61102977,
-  "scanner": "ALYac (AYCon.exe)",
-  "scannerVersion": "25, 2, 28, 1127",
+  "release": 2027010104,
+  "collectorVersion": "20270101-consumer-lines-4",
+  "sha256": "70ca2c4ac0fc3288f2c2211caaf2de411c3ddf42b05d8ab715809442474b791e",
+  "bytes": 61106604,
+  "scanner": "ALYac",
   "scanType": "CustomScanFile",
-  "scanCompletedAt": "2027-01-01T20:42:46.077248+09:00",
+  "scanCompletedAt": "2027-01-01T21:18:20.2674267+09:00",
   "candidateDetections": 0,
-  "targetedPythonTestsPassed": 5,
-  "pythonTestsPassed": 150,
-  "skippedPythonTests": 1,
-  "note": "Exact candidate scanned using Windows Explorer ALYac scan. One EXE scanned, zero threats detected. Full sync-client suite: 150 passed, 1 skipped; 2 cloud consumer-handoff tests passed."
+  "targetedPythonTestsPassed": 16,
+  "note": "Exact release candidate scanned in Windows Explorer. One file checked, zero detections."
 }
