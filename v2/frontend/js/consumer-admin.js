@@ -11,12 +11,6 @@ const isAbnormal = (line) => {
   const contentStatus = String(line.content || "").trim();
   return !normalStatuses.has(lineStatus) || (contentStatus && !normalStatuses.has(contentStatus));
 };
-const maskPhone = (value) => {
-  const text = String(value || "");
-  const digits = text.replace(/\D/g, "");
-  if (digits.length < 7) return text ? "번호 일부 가림" : "-";
-  return `${digits.slice(0, 3)}-****-${digits.slice(-4)}`;
-};
 const dateTime = (value) => {
   if (!value) return "-";
   const date = new Date(value);
@@ -65,7 +59,7 @@ export async function consumerAdminPage(root, me, { openAccountSettings, request
     </section>
     <section class="card">
       <div class="section-head">
-        <div><h2>소비자 회선</h2><p class="help">전화번호는 일부 가려서 표시합니다. 낮은 잔액부터 정렬합니다.</p></div>
+        <div><h2>소비자 회선</h2><p class="help">낮은 잔액부터 정렬합니다.</p></div>
         <button class="secondary compact" id="consumerReload" type="button">새로고침</button>
       </div>
       <div class="consumer-admin-filters">
@@ -139,7 +133,7 @@ export async function consumerAdminPage(root, me, { openAccountSettings, request
   function renderHistory() {
     const target = root.querySelector("#consumerHistory");
     const shown = history.filter(item => !sellerFilter.value || item.source_account_id === sellerFilter.value);
-    target.innerHTML = shown.length ? shown.map(item => `<tr><td>${dateTime(item.changed_at)}</td><td>${escapeHtml(sellerName(item.source_account_id))}</td><td>${escapeHtml(item.network)}</td><td>${escapeHtml(maskPhone(item.phone_number))}</td><td>${item.change_type === "balance" ? "잔액" : "회선 상태"}</td><td>${escapeHtml(item.previous_value || "-")}</td><td>${escapeHtml(item.current_value || "-")}</td></tr>`).join("")
+    target.innerHTML = shown.length ? shown.map(item => `<tr><td>${dateTime(item.changed_at)}</td><td>${escapeHtml(sellerName(item.source_account_id))}</td><td>${escapeHtml(item.network)}</td><td>${escapeHtml(item.phone_number || "-")}</td><td>${item.change_type === "balance" ? "잔액" : "회선 상태"}</td><td>${escapeHtml(item.previous_value || "-")}</td><td>${escapeHtml(item.current_value || "-")}</td></tr>`).join("")
       : `<tr><td colspan="7" class="help">${historyError ? "이력을 불러오지 못했습니다." : "변경 이력이 없습니다."}</td></tr>`;
   }
 
@@ -170,7 +164,7 @@ export async function consumerAdminPage(root, me, { openAccountSettings, request
       const state = abnormal ? `<b class="error">${escapeHtml(statusText)}</b>` : escapeHtml(statusText);
       const balance = `${escapeHtml(line.balance_text || won(line.balance_amount))}${low ? ' <b class="error">잔액 부족</b>' : ""}`;
       const plan = `${escapeHtml(line.plan_name || "-")}<small>${won(line.plan_monthly_fee)}</small>`;
-      return `<tr><td>${escapeHtml(sellerName(line.source_account_id))}</td><td>${escapeHtml(line.network)}</td><td>${escapeHtml(line.category)}</td><td>${escapeHtml(maskPhone(line.phone_number))}</td><td>${escapeHtml(line.consumer_name || "-")}</td><td>${escapeHtml(line.registered_on || "-")}</td><td class="num">${balance}</td><td>${plan}</td><td>${state}</td><td>${dateTime(line.last_collected_at)}</td></tr>`;
+      return `<tr><td>${escapeHtml(sellerName(line.source_account_id))}</td><td>${escapeHtml(line.network)}</td><td>${escapeHtml(line.category)}</td><td>${escapeHtml(line.phone_number || "-")}</td><td>${escapeHtml(line.consumer_name || "-")}</td><td>${escapeHtml(line.registered_on || "-")}</td><td class="num">${balance}</td><td>${plan}</td><td>${state}</td><td>${dateTime(line.last_collected_at)}</td></tr>`;
     }).join("") : `<tr><td colspan="10" class="help">${lines.length ? "조건에 맞는 회선이 없습니다." : "아직 수집된 소비자 회선이 없습니다."}</td></tr>`;
   };
 
